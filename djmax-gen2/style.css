@@ -1,0 +1,31 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101318; color: #f2f5f8; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 64rem; padding: clamp(1rem, 4vw, 2.75rem); margin: auto; }
+header, .save { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+header { border-bottom: 1px solid #343c48; padding-bottom: 1.25rem; }
+h1 { margin: 0; letter-spacing: .02em; }
+p { color: #bac4d0; margin: .5rem 0; }
+#status { min-height: 3rem; padding-top: .6rem; }
+.settings { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+fieldset, section { background: #191e25; border: 1px solid #343c48; border-radius: .7rem; margin: 0; padding: 1rem; min-width: 0; }
+fieldset { height: 100%; }
+legend, h2 { font-size: 1.15rem; font-weight: 700; }
+h2 { margin: 0 0 1rem; }
+section { margin-top: 1.25rem; }
+button, select, input[type=number] { font: inherit; color: inherit; background: #222a34; padding: .5rem .7rem; border: 1px solid #59697d; border-radius: .35rem; min-width: 0; }
+button { cursor: pointer; min-height: 2.55rem; }
+button:disabled { cursor: default; opacity: .55; }
+#connect { background: #abe9bd; color: #122217; font-weight: 700; }
+:focus-visible { outline: 2px solid #abe9bd; outline-offset: 2px; }
+.fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin: .8rem 0; }
+.fields input, .fields select { display: block; margin-top: .35rem; width: 100%; }
+.actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.check { display: block; margin-top: 1rem; }
+#live { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; }
+.reading { background: #222a34; padding: .45rem; border-radius: .4rem; display: grid; gap: .3rem; }
+.reading[data-pressed=true] { background: #28583b; }
+progress { width: 100%; accent-color: #abe9bd; }
+.save { margin-top: .9rem; }
+@media (max-width: 46rem) { .settings { grid-template-columns: 1fr; } }
+@media (max-width: 26rem) { .fields, #live { grid-template-columns: 1fr 1fr; } }

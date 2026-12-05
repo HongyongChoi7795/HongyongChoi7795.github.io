@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJMAX GEN2 · USB 설정</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="hid.js"></script>
+<script defer src="app.js"></script>
+<main>
+  <header>
+    <div><h1>DJMAX GEN2</h1><p>USB 컨트롤러 설정</p></div>
+    <button id="connect">HID 장치 연결</button>
+  </header>
+  <p id="status" role="status">웹 설정을 불러오는 중입니다. 계속 이 메시지가 표시되면 ZIP을 모두 푼 뒤 Start_Web.cmd를 실행하세요.</p>
+  <div class="settings">
+    <form id="keys">
+      <fieldset disabled>
+        <legend>래피드 트리거</legend>
+        <label>키 <select id="key"></select></label>
+        <p id="key-status">연결 대기</p>
+        <label class="check"><input id="enabled" type="checkbox"> 래피드 트리거 사용</label>
+        <div class="fields">
+          <label>작동점 (mm)<input id="act" type="number" min="0.2" max="3.3" step="0.01" value="1.5" required></label>
+          <label>재입력 (mm)<input id="down" type="number" min="0.1" max="1.5" step="0.01" value="0.2" required></label>
+          <label>해제 (mm)<input id="up" type="number" min="0.1" max="1.5" step="0.01" value="0.2" required></label>
+        </div>
+        <div class="actions">
+          <button id="apply-key" type="submit">키 설정 적용</button>
+          <button id="rest" type="button">기준값 보정</button>
+          <button id="bottom" type="button">끝점 보정</button>
+        </div>
+      </fieldset>
+    </form>
+    <form id="led">
+      <fieldset disabled>
+        <legend>LED</legend>
+        <div class="fields">
+          <label>종류 <select id="format"><option value="0">RGB</option><option value="1">RGBW</option></select></label>
+          <label>출력당 개수 <select id="pixels"><option>3</option><option>5</option><option>10</option></select></label>
+          <label>밝기 <input id="brightness" type="number" min="0" max="255" value="255" required></label>
+        </div>
+        <p id="led-status">연결 대기</p>
+        <button type="submit">LED 설정 적용</button>
+      </fieldset>
+    </form>
+  </div>
+  <section aria-labelledby="live-heading">
+    <h2 id="live-heading">실시간 Hall 입력</h2>
+    <div id="live"></div>
+    <div class="save">
+      <p id="save-status">연결 대기</p><button id="save" disabled>장치에 지금 저장</button>
+    </div>
+  </section>
+</main>
+</html>
