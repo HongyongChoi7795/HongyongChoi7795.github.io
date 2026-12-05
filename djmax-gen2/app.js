@@ -308,7 +308,7 @@ async function disconnect(text, tone = "idle") {
     finally { message(text, tone); }
 }
 
-function connectDevice(forcePicker = false) {
+function connectDevice(forcePicker = false, preferredDevice = null) {
     return run(async () => {
         if (link) {
             await disconnect(drafts.size ? "연결이 해제됐습니다. 적용하지 않은 키 변경은 장치에 저장되지 않았습니다." : "연결이 해제됐습니다.");
@@ -318,7 +318,7 @@ function connectDevice(forcePicker = false) {
             message("이 페이지에서 WebHID를 사용할 수 없습니다. Firefox라면 WebHID 확장과 데몬을 확인하세요.", "error");
             return;
         }
-        let device = forcePicker ? null : permittedDevices[Number(knownDevices.value)];
+        let device = preferredDevice || (forcePicker ? null : permittedDevices[Number(knownDevices.value)]);
         if (!device) {
             message("장치 선택 창에서 DJMAX Con Gen2를 선택하세요. 이전 펌웨어에서는 USB Serial로 표시될 수 있습니다.");
             try { [device] = await navigator.hid.requestDevice({ filters: [djmaxHidFilter] }); }
@@ -368,7 +368,28 @@ function connectDevice(forcePicker = false) {
 
 connect.addEventListener("click", () => connectDevice());
 addDevice.addEventListener("click", () => connectDevice(true));
-void refreshDevices();
+async function connectFromHomepage() {
+    await refreshDevices();
+    const params = new URLSearchParams(location.search);
+    if (!params.has("device")) return;
+    const name = params.get("device");
+    const matches = permittedDevices.filter((device) => (device.productName || "") === name);
+    if (matches.length === 1) {
+        const device = matches[0];
+        knownDevices.value = String(permittedDevices.indexOf(device));
+        await connectDevice(false, device);
+        return;
+    }
+    const index = Number(params.get("slot"));
+    if (matches.length > 1 && params.has("slot") && Number.isInteger(index) && matches[index]) {
+        knownDevices.value = String(permittedDevices.indexOf(matches[index]));
+        message("같은 이름의 장치가 여러 개 있습니다. 선택한 장치를 확인한 뒤 연결하세요.");
+    } else {
+        message("홈페이지에서 선택한 장치를 찾지 못했습니다. USB 연결을 확인하세요.", "error");
+    }
+}
+
+void connectFromHomepage();
 navigator.hid?.addEventListener("connect", refreshDevices);
 if (location.protocol === "file:") message("파일로 열었습니다. 장치 선택이 차단되면 Start_Web.cmd로 다시 여세요.");
 navigator.hid?.addEventListener("disconnect", ({ device }) => {

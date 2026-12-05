@@ -25,6 +25,7 @@ async function refresh(emptyMessage = "표시할 장치가 없습니다. 처음 
         const devices = await hid.getDevices();
         if (request !== revision) return;
         const rows = [];
+        const occurrences = new Map();
         for (const device of devices) {
             const supported = match(device);
             if (!supported) continue;
@@ -34,7 +35,14 @@ async function refresh(emptyMessage = "표시할 장치가 없습니다. 처음 
             title.textContent = supported.link.textContent;
             name.append(title);
             const open = document.createElement("a");
-            open.href = supported.link.href;
+            const url = new URL(supported.link.href);
+            const product = device.productName || "";
+            const group = JSON.stringify([url.pathname, product]);
+            const index = occurrences.get(group) || 0;
+            occurrences.set(group, index + 1);
+            url.searchParams.set("device", product);
+            url.searchParams.set("slot", index);
+            open.href = url.href;
             open.textContent = "설정기 열기";
             open.setAttribute("aria-label", supported.link.textContent + " 열기");
             row.append(name, open);
