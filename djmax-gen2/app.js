@@ -17,7 +17,7 @@ async function refreshDevices() {
             device.collections.some((collection) => collection.usagePage === djmaxHidFilter.usagePage &&
                 collection.usage === djmaxHidFilter.usage));
         knownDevices.replaceChildren(...permittedDevices.map((device, index) =>
-            new Option(`DJMAX GEN2 · ${device.productName || "HID"}${permittedDevices.length > 1 ? ` (${index + 1})` : ""}`, index)));
+            new Option(`DJMAX Con Gen2${permittedDevices.length > 1 ? ` (${index + 1})` : ""}`, index)));
         if (permittedDevices.includes(previous)) knownDevices.value = String(permittedDevices.indexOf(previous));
         updateControls();
     } catch {
@@ -320,7 +320,7 @@ function connectDevice(forcePicker = false) {
         }
         let device = forcePicker ? null : permittedDevices[Number(knownDevices.value)];
         if (!device) {
-            message("장치 선택 창에서 DJMAX 컨트롤러를 선택하세요. USB Serial로 표시될 수 있습니다.");
+            message("장치 선택 창에서 DJMAX Con Gen2를 선택하세요. 이전 펌웨어에서는 USB Serial로 표시될 수 있습니다.");
             try { [device] = await navigator.hid.requestDevice({ filters: [djmaxHidFilter] }); }
             catch (error) {
                 if (error.name === "SecurityError" || error.name === "NotAllowedError") throw error;
@@ -339,7 +339,7 @@ function connectDevice(forcePicker = false) {
         });
         link = current;
         indicator("connection-state", "연결 중", "pending");
-        message(`${device.productName || "DJMAX HID"} 연결 및 펌웨어 확인 중…`);
+        message(`DJMAX Con Gen2 연결 및 펌웨어 확인 중…`);
         try {
             const version = await current.open();
             firmwareVersion = version;

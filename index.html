@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>컨트롤러 웹 설정기</title>
-  <script defer src="devices.js"></script>
+  <script defer src="devices.js?v=2"></script>
   <style>
     :root { color-scheme: dark; font-family: system-ui, "Malgun Gothic", sans-serif; background: #10131a; color: #edf1f7; }
     * { box-sizing: border-box; }
@@ -38,12 +38,9 @@
     <p id="device-status" role="status">브라우저에서 허용한 장치를 확인하고 있습니다.</p>
     <ul id="devices"></ul>
   </section>
-  <section aria-labelledby="supported-heading">
-    <h2 id="supported-heading">지원 설정기</h2>
-    <ul id="configurators">
-      <li><a href="./djmax-gen2/" data-vendor="cafe" data-product="4031" data-usage-page="ffab" data-usage="0200">디맥콘 Gen2 웹 설정기</a></li>
-    </ul>
-  </section>
+  <div id="configurators" hidden>
+    <a href="./djmax-gen2/" data-vendor="cafe" data-product="4031" data-usage-page="ffab" data-usage="0200">DJMAX Con Gen2</a>
+  </div>
 </main>
 </body>
 </html>

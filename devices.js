@@ -33,11 +33,6 @@ async function refresh(emptyMessage = "표시할 장치가 없습니다. 처음 
             const title = document.createElement("strong");
             title.textContent = supported.link.textContent;
             name.append(title);
-            if (device.productName) {
-                const model = document.createElement("small");
-                model.textContent = device.productName;
-                name.append(model);
-            }
             const open = document.createElement("a");
             open.href = supported.link.href;
             open.textContent = "설정기 열기";
