@@ -61,7 +61,8 @@ function parseTeensyHex(source) {
         }
     }
     if (!ended || !blocks.has(0)) throw new Error("Teensy 4.0 부트 이미지가 불완전합니다.");
-    return Array.from(blocks).sort(([a], [b]) => a - b);
+    return Array.from(blocks).filter(([offset, data]) => offset === 0 || data.some((byte) => byte !== 255))
+        .sort(([a], [b]) => a - b);
 }
 
 async function getLatestFirmware() {
@@ -141,7 +142,11 @@ async function flashTeensy(device) {
     const report = reports.find(({ items }) =>
         items.reduce((bits, item) => bits + item.reportSize * item.reportCount, 0) === 1088 * 8);
     if (!report) throw new Error("Teensy 4.x 부트로더의 출력 보고서 크기를 확인하지 못했습니다.");
-    await device.open();
+    try { await device.open(); }
+    catch (error) { throw new Error("부트로더 열기 실패 · " + error.message); }
+    let disconnected = false;
+    const onDisconnect = (event) => { if (event.device === device) disconnected = true; };
+    navigator.hid.addEventListener("disconnect", onDisconnect);
     try {
         let written = 0;
         for (const [offset, bytes] of firmwareBlocks) {
@@ -150,14 +155,28 @@ async function flashTeensy(device) {
             payload[1] = (offset >>> 8) & 255;
             payload[2] = (offset >>> 16) & 255;
             payload.set(bytes, 64);
-            await device.sendReport(report.reportId, payload);
+            try { await device.sendReport(report.reportId, payload); }
+            catch (error) {
+                const address = offset.toString(16).toUpperCase();
+                throw new Error(`펌웨어 블록 ${written + 1}/${firmwareBlocks.length} (0x${address}) 전송 실패 · ${error.message}`);
+            }
             firmwareStatus.textContent = `Teensy 펌웨어 전송 중 · ${++written}/${firmwareBlocks.length}`;
         }
         const reboot = new Uint8Array(1088);
         reboot.fill(255, 0, 3);
-        await device.sendReport(report.reportId, reboot);
+        firmwareStatus.textContent = "전체 블록 전송 완료 · Teensy 재시작 중";
+        try { await device.sendReport(report.reportId, reboot); }
+        catch {
+            // HalfKay may disconnect before the host receives the last write acknowledgement.
+            if (!disconnected && device.opened) await new Promise((resolve) => setTimeout(resolve, 500));
+            if (!disconnected && device.opened) return false;
+        }
+        return true;
     } finally {
-        if (device.opened) await device.close();
+        navigator.hid.removeEventListener("disconnect", onDisconnect);
+        if (!disconnected && device.opened) {
+            try { await device.close(); } catch { /* A reboot can invalidate the handle during close. */ }
+        }
     }
 }
 
@@ -174,10 +193,12 @@ flashUpdate.addEventListener("click", async () => {
         if (device.vendorId !== bootFilter.vendorId || device.productId !== bootFilter.productId) {
             throw new Error("Teensy 부트로더가 아닙니다.");
         }
-        await flashTeensy(device);
+        const rebooted = await flashTeensy(device);
         endFirmwareUpdate();
         showFirmwareVersion();
-        firmwareStatus.textContent = "전송을 마쳤습니다. 재부팅 후 HID를 다시 연결해 버전을 확인하세요.";
+        firmwareStatus.textContent = rebooted ?
+            "전송을 마쳤습니다. 재부팅 후 HID를 다시 연결해 버전을 확인하세요." :
+            "전체 블록을 전송했지만 재시작 응답을 확인하지 못했습니다. USB를 다시 연결해 버전을 확인하세요.";
     } catch (error) {
         firmwareStatus.textContent = `설치 실패 · ${error.message}`;
     } finally {
