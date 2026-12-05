@@ -1,36 +1,141 @@
 const byId = (id) => document.getElementById(id);
 const connect = byId("connect");
-const status = byId("status");
-const controls = document.querySelectorAll("fieldset");
-const key = byId("key");
-const rt = byId("enabled");
-const keyStatus = byId("key-status");
-const readings = [];
-const keys = ["L Shift", "A", "S", "D", "C", ",", "L", ";", "'", "R Shift"];
-let link, ready = false, busy = false, span = 0, calibration = false;
+const keyNames = ["L Shift", "A", "S", "D", "C", ",", "L", ";", "'", "R Shift"];
+const keySlots = [1, 2, 3, 4, 4, 6, 6, 7, 8, 9];
+const defaultKey = { enabled: false, act: 1500, down: 200, up: 200, span: 0 };
+const distances = ["act", "down", "up"];
+const ledFields = ["format", "pixels", "brightness"];
+const presetButtons = Array.from(document.querySelectorAll("[data-preset]"));
+const configs = [];
+const drafts = new Map();
+let link;
+let ready = false;
+let busy = false;
+let selected = 0;
+let telemetry = null;
+let calibration = null;
+let ledSaved = null;
 
-keys.forEach((name, index) => {
-    key.add(new Option(`A${index} · ${name}`, index));
-    const reading = document.createElement("div");
-    reading.className = "reading";
+const keys = keyNames.map((name, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "keycap";
+    button.style.gridColumn = keySlots[index];
+    button.style.gridRow = index === 4 || index === 5 ? 2 : 1;
+    button.setAttribute("aria-label", `A${index} ${name}`);
     const label = document.createElement("span");
-    label.textContent = `A${index} · ${name}`;
-    const bar = document.createElement("progress");
-    bar.max = 3500;
-    bar.value = 0;
-    bar.setAttribute("aria-label", `A${index} 입력 깊이`);
-    reading.append(label, bar);
-    byId("live").append(reading);
-    readings.push({ reading, bar });
+    label.textContent = name;
+    const detail = document.createElement("small");
+    const meter = document.createElement("progress");
+    meter.max = 3500;
+    meter.value = 0;
+    meter.setAttribute("aria-hidden", "true");
+    button.append(label, detail, meter);
+    button.addEventListener("click", () => {
+        selected = index;
+        renderKeyEditor();
+    });
+    byId("live").append(button);
+    return { button, detail, meter };
 });
 
-function message(text) { status.textContent = text; }
+function message(text, tone = "idle") {
+    const status = byId("status");
+    status.textContent = text;
+    status.dataset.tone = tone;
+}
+
+function indicator(id, text, tone = "idle") {
+    const target = byId(id);
+    if (target.textContent !== text) target.textContent = text;
+    target.dataset.tone = tone;
+}
+
+function millimeters(value) {
+    return `${(value / 1000).toFixed(value % 10 ? 3 : 2)} mm`;
+}
+
+function displayRange(id, text) {
+    const value = byId(id + "-value");
+    if (value instanceof HTMLInputElement) {
+        if (document.activeElement !== value) value.value = text.split(" ")[0];
+    } else {
+        value.textContent = text;
+        const exact = byId("brightness-exact");
+        if (document.activeElement !== exact) exact.value = byId("brightness").value;
+    }
+    byId(id).setAttribute("aria-valuetext", text);
+}
+
+function renderTravel() {
+    const amount = telemetry?.positions[selected] || 0;
+    const calibrated = Boolean(configs[selected]?.span);
+    const valid = telemetry && (telemetry.valid & (1 << selected));
+    const readable = calibrated && valid && !telemetry.rest && !telemetry.bottom;
+    if (byId("selected-travel").value !== (readable ? amount : 0)) byId("selected-travel").value = readable ? amount : 0;
+    const value = readable ? millimeters(amount) : "— mm";
+    if (byId("travel-value").textContent !== value) byId("travel-value").textContent = value;
+
+    const marker = byId("act-marker");
+    marker.hidden = !readable;
+    if (readable) marker.style.left = `${configs[selected].act / 35}%`;
+    const note = !ready ? "연결 대기" : telemetry?.rest || telemetry?.bottom ? "측정 중" :
+        !calibrated ? "끝점 보정 후 깊이 표시" : !valid ? "센서 신호 대기" : "보라색 표시 · 최초 작동점";
+    if (byId("travel-note").textContent !== note) byId("travel-note").textContent = note;
+}
+
+function renderKeyEditor() {
+    const saved = configs[selected];
+    const draft = drafts.get(selected);
+    const config = draft || saved || defaultKey;
+    byId("selected-channel").textContent = byId("selected-key-label").textContent = `A${selected}`;
+    byId("selected-name").textContent = keyNames[selected];
+    byId("key-status").textContent = !ready ? "장치를 연결하면 선택한 키의 설정을 읽습니다." :
+        draft ? "아직 적용하지 않은 변경이 있습니다." :
+        saved?.span ? "끝점 보정 완료" : "끝점을 측정하면 래피드 트리거를 켤 수 있습니다.";
+    byId("key-status").dataset.tone = draft ? "pending" : "idle";
+    byId("enabled").checked = config.enabled;
+    for (const id of distances) {
+        byId(id).value = config[id];
+        displayRange(id, millimeters(config[id]));
+    }
+    for (const button of presetButtons) {
+        const preset = Number(button.dataset.preset);
+        button.setAttribute("aria-pressed", String(config.down === preset && config.up === preset));
+    }
+    keys.forEach(({ button, detail }, index) => {
+        button.setAttribute("aria-pressed", String(index === selected));
+        button.dataset.draft = String(drafts.has(index));
+        detail.textContent = `A${index}${configs[index]?.enabled ? " · RT" : ""}`;
+    });
+    renderTravel();
+    updateControls();
+}
+
+function editKey() {
+    const saved = configs[selected];
+    if (!saved) return;
+    const draft = {
+        enabled: byId("enabled").checked, act: Number(byId("act").value),
+        down: Number(byId("down").value), up: Number(byId("up").value)
+    };
+    if (["enabled", ...distances].some((field) => draft[field] !== saved[field])) drafts.set(selected, draft);
+    else drafts.delete(selected);
+    renderKeyEditor();
+}
 
 function updateControls() {
-    for (const fieldset of controls) fieldset.disabled = !ready || busy;
-    rt.disabled = span === 0 || calibration;
-    byId("rest").disabled = byId("bottom").disabled = byId("apply-key").disabled = calibration;
-    byId("save").disabled = !ready || busy || calibration;
+    const calibrating = Boolean(calibration || telemetry?.rest || telemetry?.bottom);
+    const disabled = !ready || busy;
+    byId("key-controls").disabled = disabled || calibrating;
+    byId("led-controls").disabled = disabled;
+    byId("calibration-controls").disabled = disabled || calibrating;
+    byId("enabled").disabled = !configs[selected]?.span;
+    byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
+    const apply = byId("apply-key");
+    apply.disabled = !drafts.has(selected);
+    byId("apply-led").disabled = !ledSaved || !ledFields.some((id) => byId(id).value !== ledSaved[id]);
+    byId("save").disabled = disabled || calibrating;
     connect.disabled = busy;
     connect.textContent = link ? "연결 해제" : "HID 장치 연결";
 }
@@ -42,76 +147,116 @@ async function run(action) {
     try { await action(); }
     catch (error) {
         if (error.name === "SecurityError" || error.name === "NotAllowedError") {
-            message("브라우저가 장치 접근을 차단했습니다. Chrome 또는 Edge의 일반 탭에서 HTTPS나 localhost로 다시 여세요.");
-        } else { message(error.message); }
+            message("브라우저가 장치 접근을 차단했습니다. HTTPS 또는 localhost의 일반 탭에서 다시 여세요.", "error");
+        } else {
+            message(error.message === "ERR RELEASE_KEYS" ? "모든 키를 놓고 보정이 끝난 뒤 다시 저장하세요." : error.message, "error");
+        }
     }
     finally { busy = false; updateControls(); }
 }
 
-async function readKey() {
-    const [kind, index, enabled, act, down, up, storedSpan] = (await link.send(`GET ${key.value}`)).split(" ");
-    if (kind !== "CFG" || index !== key.value) throw new Error("키 설정 응답을 읽지 못했습니다.");
-    rt.checked = enabled === "1";
-    byId("act").value = Number(act) / 1000;
-    byId("down").value = Number(down) / 1000;
-    byId("up").value = Number(up) / 1000;
-    span = Number(storedSpan);
-    keyStatus.textContent = span ? "끝점 보정 완료" : "RT를 켜려면 먼저 끝점을 보정하세요.";
+async function readKey(device, index) {
+    const fields = (await device.send(`GET ${index}`)).split(" ");
+    if (fields.length !== 7 || fields[0] !== "CFG" || Number(fields[1]) !== index) {
+        throw new Error(`A${index} 키 설정을 읽지 못했습니다.`);
+    }
+    const [enabled, act, down, up, span] = fields.slice(2).map(Number);
+    return { enabled: enabled === 1, act, down, up, span };
 }
 
-function displayLed(payload) {
+function showLed(payload) {
     const [kind, format, pixels, brightness, supported, applied, connected] = payload.split(" ");
     if (kind !== "LED") throw new Error("LED 설정 응답을 읽지 못했습니다.");
-    byId("format").value = format;
-    byId("pixels").value = pixels;
-    byId("brightness").value = brightness;
-    byId("led-status").textContent = connected !== "1" ? "Pico 2 연결 대기" :
-        supported !== "1" ? "Pico 2 펌웨어 업데이트 필요" : applied === "1" ? "Pico 2 적용됨" : "Pico 2 적용 대기";
-    return connected === "1" && supported === "1" && applied !== "1";
+    ledSaved = { format, pixels, brightness };
+    for (const id of ledFields) byId(id).value = ledSaved[id];
+    displayRange("brightness", `${Math.round(Number(brightness) * 100 / 255)}%`);
+    const waiting = connected === "1" && supported === "1" && applied !== "1";
+    const text = connected !== "1" ? "Pico 2 연결 대기" : supported !== "1" ? "Pico 2 펌웨어 업데이트 필요" :
+        waiting ? "Pico 2 적용 대기" : "Pico 2 적용됨";
+    byId("led-status").textContent = text;
+    return waiting;
+}
+
+function showTelemetry(fields) {
+    const previous = telemetry;
+    telemetry = {
+        pressed: Number.parseInt(fields[1], 16), valid: Number.parseInt(fields[2], 16),
+        rest: fields[3] === "1", bottom: fields[4] === "1", positions: fields[9].split(",").map(Number)
+    };
+    keys.forEach(({ button, meter }, index) => {
+        const pressed = String(Boolean(telemetry.pressed & (1 << index)));
+        const position = telemetry.positions[index] || 0;
+        if (button.dataset.pressed !== pressed) button.dataset.pressed = pressed;
+        if (meter.value !== position) meter.value = position;
+    });
+    const calibrationStatus = byId("calibration-status");
+    if (telemetry.rest && !previous?.rest) calibrationStatus.textContent = "놓은 위치를 측정 중입니다. 모든 키를 놓으세요.";
+    if (!telemetry.rest && previous?.rest) {
+        if (calibration === "rest") calibration = null;
+        calibrationStatus.textContent = "놓은 위치 측정 완료. 키를 선택해 끝점을 측정하세요.";
+    }
+    if (!telemetry.bottom && previous?.bottom && calibration === "bottom") calibration = null;
+    const saved = fields[7];
+    if (saved === "0") indicator("save-status", "자동 저장 대기", "pending");
+    if (saved === "1") indicator("save-status", "장치에 저장됨", "ok");
+    if (saved === "2") indicator("save-status", "저장 실패", "error");
+    renderTravel();
+    if (previous?.rest !== telemetry.rest || previous?.bottom !== telemetry.bottom ||
+        previous?.valid !== telemetry.valid) updateControls();
 }
 
 function onDeviceEvent(payload) {
     const fields = payload.split(" ");
-    if (fields[0] === "T" && fields.length === 10) {
-        const mask = Number.parseInt(fields[1], 16);
-        const positions = fields[9].split(",");
-        readings.forEach(({ reading, bar }, index) => {
-            const pressed = String(Boolean(mask & (1 << index)));
-            if (reading.dataset.pressed !== pressed) reading.dataset.pressed = pressed;
-            if (bar.value !== Number(positions[index])) bar.value = Number(positions[index]) || 0;
-        });
-        const nextCalibration = fields[3] === "1" || fields[4] === "1";
-        if (calibration !== nextCalibration) { calibration = nextCalibration; updateControls(); }
-        const saved = byId("save-status");
-        const text = { 0: "자동 저장 대기", 1: "장치에 저장됨", 2: "저장 실패" }[fields[7]];
-        if (text && saved.textContent !== text) saved.textContent = text;
-    }
+    if (fields[0] === "T" && fields.length === 10) showTelemetry(fields);
     if (fields[0] === "CAL_DONE") {
-        message(`A${fields[1]} 끝점 보정 완료`);
-        if (!busy && fields[1] === key.value) void run(readKey);
+        const index = Number(fields[1]);
+        if (configs[index]) configs[index].span = Number(fields[2]);
+        calibration = null;
+        byId("calibration-status").textContent = `A${index} 끝점 측정 완료. 래피드 트리거를 켤 수 있습니다.`;
+        renderKeyEditor();
     }
-    if (fields[0] === "CAL_ERROR") message("끝점 보정 실패. 키를 끝까지 누른 상태로 다시 시도하세요.");
+    if (fields[0] === "CAL_ERROR") {
+        calibration = null;
+        byId("calibration-status").textContent = "끝점 측정 실패. 키를 끝까지 누른 채 2초간 유지하세요.";
+        updateControls();
+    }
+    if (fields[0] === "SAVED") indicator("save-status", "장치에 저장됨", "ok");
+    if (fields[0] === "SAVE_ERROR") indicator("save-status", "저장 실패", "error");
 }
 
-async function disconnect(text) {
+async function disconnect(text, tone = "idle") {
     const old = link;
     link = null;
     ready = false;
-    calibration = false;
-    for (const { reading, bar } of readings) { reading.dataset.pressed = "false"; bar.value = 0; }
-    for (const id of ["key-status", "led-status", "save-status"]) byId(id).textContent = "연결 대기";
-    updateControls();
+    calibration = null;
+    telemetry = null;
+    configs.length = 0;
+    drafts.clear();
+    ledSaved = null;
+    for (const { button, meter } of keys) { button.dataset.pressed = "false"; meter.value = 0; }
+    byId("format").value = "1";
+    byId("pixels").value = "3";
+    byId("brightness").value = "255";
+    displayRange("brightness", "100%");
+    byId("led-status").textContent = "Pico 2 연결 상태를 확인하려면 장치를 연결하세요.";
+    byId("calibration-status").textContent = "모든 키를 놓은 위치부터 측정하세요.";
+    indicator("connection-state", "연결 안 됨");
+    indicator("save-status", "저장 대기");
+    renderKeyEditor();
     try { if (old) await old.close(); }
-    finally { message(text); }
+    finally { message(text, tone); }
 }
 
 connect.addEventListener("click", () => run(async () => {
-    if (link) { await disconnect("연결 해제됨"); return; }
-    if (!navigator.hid) {
-        message("이 페이지에서 WebHID를 사용할 수 없습니다. Firefox라면 WebHID 확장과 데몬이 활성화됐는지 확인하세요.");
+    if (link) {
+        await disconnect(drafts.size ? "연결이 해제됐습니다. 적용하지 않은 키 변경은 장치에 저장되지 않았습니다." : "연결이 해제됐습니다.");
         return;
     }
-    message("장치 선택 창에서 DJMAX 컨트롤러(USB Serial로 표시될 수 있음)를 선택하세요.");
+    if (!navigator.hid) {
+        message("이 페이지에서 WebHID를 사용할 수 없습니다. Firefox라면 WebHID 확장과 데몬을 확인하세요.", "error");
+        return;
+    }
+    message("장치 선택 창에서 DJMAX 컨트롤러를 선택하세요. USB Serial로 표시될 수 있습니다.");
     let devices;
     try { devices = await navigator.hid.requestDevice({ filters: [djmaxHidFilter] }); }
     catch (error) {
@@ -123,57 +268,104 @@ connect.addEventListener("click", () => run(async () => {
         message("장치를 선택하지 않았습니다. 목록이 비어 있으면 Teensy에 HID 펌웨어를 설치하고 USB를 다시 연결하세요.");
         return;
     }
-    const current = new HidLink(device, onDeviceEvent, (error) => {
-        if (link === current) void disconnect(error.message).catch((failure) => message(failure.message));
+    const current = new HidLink(device, (payload) => {
+        if (link === current) onDeviceEvent(payload);
+    }, (error) => {
+        if (link === current) void disconnect(error.message, "error").catch((failure) => message(failure.message, "error"));
     });
     link = current;
+    indicator("connection-state", "연결 중", "pending");
     message(`${device.productName || "DJMAX HID"} 연결 및 펌웨어 확인 중…`);
     try {
         const version = await current.open();
-        await readKey();
-        displayLed(await current.send("LEDGET"));
+        for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
+        showLed(await current.send("LEDGET"));
         ready = true;
-        message(`DJMAX GEN2 ${version} · USB HID 연결됨`);
-    } catch (error) { await disconnect(error.message); }
+        indicator("connection-state", "USB HID 연결됨", "ok");
+        message(`펌웨어 ${version} · 키를 선택해 설정을 시작하세요.`);
+        renderKeyEditor();
+    } catch (error) {
+        if (link === current) await disconnect(error.message, "error");
+    }
 }));
 
 if (location.protocol === "file:") message("파일로 열었습니다. 장치 선택이 차단되면 Start_Web.cmd로 다시 여세요.");
-else message("HID 펌웨어가 설치된 Teensy를 USB로 연결하세요.");
-
 navigator.hid?.addEventListener("disconnect", ({ device }) => {
-    if (link?.device === device) void disconnect("장치가 분리됐습니다.").catch((error) => message(error.message));
+    if (link?.device === device) void disconnect("장치가 분리됐습니다.").catch((error) => message(error.message, "error"));
 });
-key.addEventListener("change", () => run(readKey));
+
+for (const id of ["enabled", ...distances]) byId(id).addEventListener("input", editKey);
+for (const id of distances) {
+    const exact = byId(id + "-value");
+    exact.addEventListener("input", () => {
+        if (!exact.validity.valid) return;
+        byId(id).value = Math.round(exact.valueAsNumber * 1000);
+        editKey();
+    });
+}
+for (const button of presetButtons) button.addEventListener("click", () => {
+    byId("down").value = byId("up").value = button.dataset.preset;
+    editKey();
+});
 byId("keys").addEventListener("submit", (event) => {
     event.preventDefault();
+    const index = selected;
+    const draft = drafts.get(index);
+    if (!draft) return;
     void run(async () => {
-        const values = ["act", "down", "up"].map((id) => Math.round(Number(byId(id).value) * 1000));
-        await link.send(`SET ${key.value} ${Number(rt.checked)} ${values.join(" ")}`);
-        message(`A${key.value} 키 설정 적용됨`);
+        const current = link;
+        await current.send(`SET ${index} ${Number(draft.enabled)} ${draft.act} ${draft.down} ${draft.up}`);
+        if (link !== current) return;
+        configs[index] = { ...configs[index], ...draft };
+        drafts.delete(index);
+        indicator("save-status", "자동 저장 대기", "pending");
+        message(`A${index} 키에 적용했습니다. 키를 놓으면 자동으로 저장합니다.`, "ok");
+        renderKeyEditor();
     });
+});
+
+for (const id of ledFields) byId(id).addEventListener("input", () => {
+    displayRange("brightness", `${Math.round(Number(byId("brightness").value) * 100 / 255)}%`);
+    updateControls();
+});
+byId("brightness-exact").addEventListener("input", ({ target }) => {
+    if (!target.validity.valid) return;
+    byId("brightness").value = target.value;
+    displayRange("brightness", `${Math.round(target.valueAsNumber * 100 / 255)}%`);
+    updateControls();
 });
 byId("led").addEventListener("submit", (event) => {
     event.preventDefault();
     void run(async () => {
-        const values = ["format", "pixels", "brightness"].map((id) => byId(id).value);
         const current = link;
-        let pending = displayLed(await current.send(`LEDSET ${values.join(" ")}`));
+        const values = ledFields.map((id) => byId(id).value);
+        const response = await current.send(`LEDSET ${values.join(" ")}`);
+        if (link !== current) return;
+        let pending = showLed(response);
+        indicator("save-status", "자동 저장 대기", "pending");
         for (let attempt = 0; pending && attempt < 5; ++attempt) {
             await new Promise((resolve) => setTimeout(resolve, 250));
             if (link !== current) return;
-            pending = displayLed(await current.send("LEDGET"));
+            pending = showLed(await current.send("LEDGET"));
         }
     });
 });
 byId("rest").addEventListener("click", () => run(async () => {
     await link.send("REST");
-    message("기준값을 측정하는 동안 모든 키를 놓으세요.");
+    calibration = "rest";
+    byId("calibration-status").textContent = "놓은 위치를 측정 중입니다. 모든 키를 놓으세요.";
 }));
-byId("bottom").addEventListener("click", () => run(async () => {
-    await link.send(`BOTTOM ${key.value}`);
-    message("선택한 키를 끝까지 누르고 2초간 유지하세요.");
-}));
+byId("bottom").addEventListener("click", () => {
+    const index = selected;
+    void run(async () => {
+        await link.send(`BOTTOM ${index}`);
+        calibration = "bottom";
+        byId("calibration-status").textContent = `A${index} 키를 끝까지 누른 채 2초간 유지하세요.`;
+    });
+});
 byId("save").addEventListener("click", () => run(async () => {
     await link.send("FLUSH");
-    message("장치에 저장했습니다.");
+    indicator("save-status", "장치에 저장됨", "ok");
+    message(drafts.size ? "적용된 설정을 저장했습니다. 키에 표시된 변경은 아직 적용하지 않았습니다." : "장치에 저장했습니다.", "ok");
 }));
+renderKeyEditor();

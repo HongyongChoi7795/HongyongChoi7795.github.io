@@ -1,55 +1,123 @@
 <!doctype html>
 <html lang="ko">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DJMAX GEN2 · USB 설정</title>
-<link rel="stylesheet" href="style.css">
-<script defer src="hid.js"></script>
-<script defer src="app.js"></script>
-<main>
-  <header>
-    <div><h1>DJMAX GEN2</h1><p>USB 컨트롤러 설정</p></div>
-    <button id="connect">HID 장치 연결</button>
-  </header>
-  <p id="status" role="status">웹 설정을 불러오는 중입니다. 계속 이 메시지가 표시되면 ZIP을 모두 푼 뒤 Start_Web.cmd를 실행하세요.</p>
-  <div class="settings">
-    <form id="keys">
-      <fieldset disabled>
-        <legend>래피드 트리거</legend>
-        <label>키 <select id="key"></select></label>
-        <p id="key-status">연결 대기</p>
-        <label class="check"><input id="enabled" type="checkbox"> 래피드 트리거 사용</label>
-        <div class="fields">
-          <label>작동점 (mm)<input id="act" type="number" min="0.2" max="3.3" step="0.01" value="1.5" required></label>
-          <label>재입력 (mm)<input id="down" type="number" min="0.1" max="1.5" step="0.01" value="0.2" required></label>
-          <label>해제 (mm)<input id="up" type="number" min="0.1" max="1.5" step="0.01" value="0.2" required></label>
-        </div>
-        <div class="actions">
-          <button id="apply-key" type="submit">키 설정 적용</button>
-          <button id="rest" type="button">기준값 보정</button>
-          <button id="bottom" type="button">끝점 보정</button>
-        </div>
-      </fieldset>
-    </form>
-    <form id="led">
-      <fieldset disabled>
-        <legend>LED</legend>
-        <div class="fields">
-          <label>종류 <select id="format"><option value="0">RGB</option><option value="1">RGBW</option></select></label>
-          <label>출력당 개수 <select id="pixels"><option>3</option><option>5</option><option>10</option></select></label>
-          <label>밝기 <input id="brightness" type="number" min="0" max="255" value="255" required></label>
-        </div>
-        <p id="led-status">연결 대기</p>
-        <button type="submit">LED 설정 적용</button>
-      </fieldset>
-    </form>
-  </div>
-  <section aria-labelledby="live-heading">
-    <h2 id="live-heading">실시간 Hall 입력</h2>
-    <div id="live"></div>
-    <div class="save">
-      <p id="save-status">연결 대기</p><button id="save" disabled>장치에 지금 저장</button>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DJMAX GEN2 · USB 설정</title>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script defer src="hid.js"></script>
+  <script defer src="app.js?v=2"></script>
+</head>
+<body>
+<main class="shell">
+  <header class="app-header">
+    <div class="brand">
+      <h1>DJMAX <span>GEN2</span></h1>
+      <p>USB 컨트롤러 설정</p>
     </div>
-  </section>
+    <div class="connection">
+      <span id="connection-state" class="state" data-tone="idle">연결 안 됨</span>
+      <button id="connect" type="button" class="primary">HID 장치 연결</button>
+    </div>
+  </header>
+
+  <div class="status-bar">
+    <p id="status" role="status">USB 컨트롤러를 연결한 뒤 HID 장치 연결을 누르세요.</p>
+    <div class="save-controls">
+      <span id="save-status" class="state" data-tone="idle">저장 대기</span>
+      <button id="save" type="button" disabled>지금 저장</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <div class="stack">
+      <section class="panel board-panel" aria-labelledby="board-heading">
+        <div class="panel-heading">
+          <div>
+            <h2 id="board-heading">키 배치</h2>
+            <p>키를 선택해 눌림 상태와 설정을 확인하세요.</p>
+          </div>
+        </div>
+        <div class="deck">
+          <div class="hand-labels" aria-hidden="true"><span>왼손</span><span>오른손</span></div>
+          <div id="live" class="key-grid" role="group" aria-label="디맥콘 키 선택"></div>
+        </div>
+        <div class="travel">
+          <div class="travel-heading">
+            <div><span id="selected-channel" class="channel">A0</span><strong id="selected-name">L Shift</strong></div>
+            <output id="travel-value" for="selected-travel" aria-live="off">— mm</output>
+          </div>
+          <div class="travel-track">
+            <progress id="selected-travel" max="3500" value="0" aria-label="선택한 키의 입력 깊이"></progress>
+            <span id="act-marker" class="act-marker" hidden aria-hidden="true"></span>
+          </div>
+          <div class="travel-labels"><span>0 mm</span><span id="travel-note">연결 대기</span><span>3.5 mm</span></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="calibration-heading">
+        <div class="panel-heading">
+          <div><h2 id="calibration-heading">센서 보정</h2><p id="calibration-status" role="status">모든 키를 놓은 위치부터 측정하세요.</p></div>
+        </div>
+        <fieldset id="calibration-controls" class="calibration-buttons" disabled>
+          <button id="rest" type="button"><span aria-hidden="true">1</span> 놓은 위치 측정</button>
+          <button id="bottom" type="button"><span aria-hidden="true">2</span> 선택 키 끝점 측정</button>
+        </fieldset>
+      </section>
+    </div>
+
+    <div class="stack">
+      <form id="keys" class="panel">
+        <div class="panel-heading">
+          <div><h2>래피드 트리거</h2><p id="key-status">장치를 연결하면 선택한 키의 설정을 읽습니다.</p></div>
+          <span id="selected-key-label" class="channel">A0</span>
+        </div>
+        <fieldset id="key-controls" disabled>
+          <label class="toggle-row">
+            <span>래피드 트리거 켜기</span>
+            <input id="enabled" type="checkbox" role="switch">
+          </label>
+          <div class="sliders">
+            <div class="slider">
+              <div><label for="act">최초 작동점</label><span class="number-field"><input id="act-value" type="number" aria-label="최초 작동점 값 (mm)" min="0.2" max="3.3" step="0.001" value="1.50" required><span aria-hidden="true">mm</span></span></div>
+              <input id="act" type="range" min="200" max="3300" value="1500">
+            </div>
+            <div class="slider">
+              <div><label for="down">다시 누를 때 필요한 이동</label><span class="number-field"><input id="down-value" type="number" aria-label="재입력 이동 값 (mm)" min="0.1" max="1.5" step="0.001" value="0.20" required><span aria-hidden="true">mm</span></span></div>
+              <input id="down" type="range" min="100" max="1500" value="200">
+            </div>
+            <div class="slider">
+              <div><label for="up">해제할 때 필요한 이동</label><span class="number-field"><input id="up-value" type="number" aria-label="해제 이동 값 (mm)" min="0.1" max="1.5" step="0.001" value="0.20" required><span aria-hidden="true">mm</span></span></div>
+              <input id="up" type="range" min="100" max="1500" value="200">
+            </div>
+          </div>
+          <div class="presets" role="group" aria-label="재입력과 해제 이동 프리셋">
+            <button type="button" data-preset="100" aria-pressed="false">민감 <small>0.1</small></button>
+            <button type="button" data-preset="200" aria-pressed="true">균형 <small>0.2</small></button>
+            <button type="button" data-preset="300" aria-pressed="false">안정 <small>0.3</small></button>
+          </div>
+          <button id="apply-key" class="primary panel-action" type="submit" disabled>키 설정 적용</button>
+        </fieldset>
+      </form>
+
+      <form id="led" class="panel">
+        <div class="panel-heading">
+          <div><h2>LED</h2><p id="led-status">Pico 2 연결 상태를 확인하려면 장치를 연결하세요.</p></div>
+        </div>
+        <fieldset id="led-controls" disabled>
+          <div class="selects">
+            <label for="format">종류 <select id="format"><option value="0">RGB</option><option value="1" selected>RGBW</option></select></label>
+            <label for="pixels">출력당 LED 개수 <select id="pixels"><option>3</option><option>5</option><option>10</option></select></label>
+          </div>
+          <div class="slider">
+            <div><label for="brightness">밝기</label><span class="number-field"><input id="brightness-exact" type="number" aria-label="밝기 값 (0~255)" min="0" max="255" value="255" required><output id="brightness-value" for="brightness" aria-live="off">100%</output></span></div>
+            <input id="brightness" type="range" min="0" max="255" value="255">
+          </div>
+          <button id="apply-led" class="panel-action" type="submit" disabled>LED 설정 적용</button>
+        </fieldset>
+      </form>
+    </div>
+  </div>
 </main>
+</body>
 </html>
