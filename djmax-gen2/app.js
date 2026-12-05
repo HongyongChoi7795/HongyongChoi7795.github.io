@@ -15,6 +15,8 @@ let selected = 0;
 let telemetry = null;
 let calibration = null;
 let ledSaved = null;
+let picoConnected = null;
+let picoMonitor;
 
 const keys = keyNames.map((name, index) => {
     const button = document.createElement("button");
@@ -128,7 +130,10 @@ function updateControls() {
     const calibrating = Boolean(calibration || telemetry?.rest || telemetry?.bottom);
     const disabled = !ready || busy;
     byId("key-controls").disabled = disabled || calibrating;
-    byId("led-controls").disabled = disabled;
+    const ledVisible = ready && picoConnected === true;
+    byId("led").hidden = !ledVisible;
+    byId("led-controls").disabled = disabled || !ledVisible;
+    byId("pico-state").hidden = !ready || picoConnected !== false;
     byId("calibration-controls").disabled = disabled || calibrating;
     byId("enabled").disabled = !configs[selected]?.span;
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
@@ -164,17 +169,37 @@ async function readKey(device, index) {
     return { enabled: enabled === 1, act, down, up, span };
 }
 
-function showLed(payload) {
+function showLed(payload, refreshFields = true) {
     const [kind, format, pixels, brightness, supported, applied, connected] = payload.split(" ");
-    if (kind !== "LED") throw new Error("LED 설정 응답을 읽지 못했습니다.");
-    ledSaved = { format, pixels, brightness };
-    for (const id of ledFields) byId(id).value = ledSaved[id];
-    displayRange("brightness", `${Math.round(Number(brightness) * 100 / 255)}%`);
-    const waiting = connected === "1" && supported === "1" && applied !== "1";
-    const text = connected !== "1" ? "Pico 2 연결 대기" : supported !== "1" ? "Pico 2 펌웨어 업데이트 필요" :
+    if (kind !== "LED" || (connected !== "0" && connected !== "1")) {
+        throw new Error("LED 설정 응답을 읽지 못했습니다.");
+    }
+    picoConnected = connected === "1";
+    if (refreshFields) {
+        ledSaved = { format, pixels, brightness };
+        for (const id of ledFields) byId(id).value = ledSaved[id];
+        displayRange("brightness", `${Math.round(Number(brightness) * 100 / 255)}%`);
+    }
+    const waiting = picoConnected && supported === "1" && applied !== "1";
+    const text = !picoConnected ? "Pico 2 연결 대기" : supported !== "1" ? "Pico 2 펌웨어 업데이트 필요" :
         waiting ? "Pico 2 적용 대기" : "Pico 2 적용됨";
-    byId("led-status").textContent = text;
+    if (byId("led-status").textContent !== text) byId("led-status").textContent = text;
+    updateControls();
     return waiting;
+}
+
+function watchPico(current) {
+    let checking = false;
+    picoMonitor = setInterval(async () => {
+        if (!ready || busy || checking || link !== current) return;
+        checking = true;
+        try {
+            const response = await current.send("LEDGET");
+            if (link === current) showLed(response, false);
+        } catch {
+            // Keep the last confirmed Pico state if a poll times out.
+        } finally { checking = false; }
+    }, 1500);
 }
 
 function showTelemetry(fields) {
@@ -227,6 +252,8 @@ function onDeviceEvent(payload) {
 async function disconnect(text, tone = "idle") {
     const old = link;
     link = null;
+    clearInterval(picoMonitor);
+    picoConnected = null;
     ready = false;
     calibration = null;
     telemetry = null;
@@ -281,6 +308,7 @@ connect.addEventListener("click", () => run(async () => {
         for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
         showLed(await current.send("LEDGET"));
         ready = true;
+        watchPico(current);
         indicator("connection-state", "USB HID 연결됨", "ok");
         message(`펌웨어 ${version} · 키를 선택해 설정을 시작하세요.`);
         renderKeyEditor();
@@ -336,9 +364,14 @@ byId("brightness-exact").addEventListener("input", ({ target }) => {
 });
 byId("led").addEventListener("submit", (event) => {
     event.preventDefault();
+    if (!ready || !picoConnected) return;
     void run(async () => {
         const current = link;
         const values = ledFields.map((id) => byId(id).value);
+        const currentStatus = await current.send("LEDGET");
+        if (link !== current) return;
+        showLed(currentStatus, false);
+        if (!picoConnected) return;
         const response = await current.send(`LEDSET ${values.join(" ")}`);
         if (link !== current) return;
         let pending = showLed(response);
