@@ -1,5 +1,29 @@
 const byId = (id) => document.getElementById(id);
 const connect = byId("connect");
+const knownDevices = byId("known-devices");
+const addDevice = byId("add-device");
+let permittedDevices = [];
+let deviceRefresh = 0;
+
+async function refreshDevices() {
+    if (!navigator.hid?.getDevices) return;
+    const revision = ++deviceRefresh;
+    try {
+        const devices = await navigator.hid.getDevices();
+        if (revision !== deviceRefresh) return;
+        const previous = permittedDevices[Number(knownDevices.value)];
+        permittedDevices = devices.filter((device) => device.vendorId === djmaxHidFilter.vendorId &&
+            device.productId === djmaxHidFilter.productId &&
+            device.collections.some((collection) => collection.usagePage === djmaxHidFilter.usagePage &&
+                collection.usage === djmaxHidFilter.usage));
+        knownDevices.replaceChildren(...permittedDevices.map((device, index) =>
+            new Option(`DJMAX GEN2 · ${device.productName || "HID"}${permittedDevices.length > 1 ? ` (${index + 1})` : ""}`, index)));
+        if (permittedDevices.includes(previous)) knownDevices.value = String(permittedDevices.indexOf(previous));
+        updateControls();
+    } catch {
+        // The browser chooser remains available if enumeration fails.
+    }
+}
 const keyNames = ["L Shift", "A", "S", "D", "C", ",", "L", ";", "'", "R Shift"];
 const keySlots = [1, 2, 3, 4, 4, 6, 6, 7, 8, 9];
 const defaultKey = { enabled: false, act: 1500, down: 200, up: 200, span: 0 };
@@ -136,7 +160,9 @@ function updateControls() {
     const ledVisible = ready && picoConnected === true;
     byId("led").hidden = !ledVisible;
     byId("led-controls").disabled = disabled || !ledVisible;
-    byId("pico-state").hidden = !ready || picoConnected !== false;
+    const module = byId("pico-state");
+    module.hidden = !ready || picoConnected === null;
+    if (!module.hidden) indicator("pico-state", picoConnected ? "LED 모듈 있음" : "LED 모듈 없음", picoConnected ? "ok" : "idle");
     byId("calibration-controls").disabled = disabled || calibrating;
     byId("enabled").disabled = !configs[selected]?.span;
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
@@ -145,6 +171,8 @@ function updateControls() {
     byId("apply-led").disabled = !ledSaved || !ledFields.some((id) => byId(id).value !== ledSaved[id]);
     byId("save").disabled = disabled || calibrating;
     connect.disabled = busy || deactivatingForUpdate;
+    knownDevices.hidden = addDevice.hidden = Boolean(link) || !permittedDevices.length;
+    knownDevices.disabled = addDevice.disabled = connect.disabled;
     connect.textContent = link ? "연결 해제" : "HID 장치 연결";
 }
 
@@ -184,8 +212,8 @@ function showLed(payload, refreshFields = true) {
         displayRange("brightness", `${Math.round(Number(brightness) * 100 / 255)}%`);
     }
     const waiting = picoConnected && supported === "1" && applied !== "1";
-    const text = !picoConnected ? "Pico 2 연결 대기" : supported !== "1" ? "Pico 2 펌웨어 업데이트 필요" :
-        waiting ? "Pico 2 적용 대기" : "Pico 2 적용됨";
+    const text = !picoConnected ? "LED 모듈 없음" : supported !== "1" ? "LED 모듈 펌웨어 업데이트 필요" :
+        waiting ? "LED 모듈 적용 대기" : "LED 모듈 적용됨";
     if (byId("led-status").textContent !== text) byId("led-status").textContent = text;
     updateControls();
     return waiting;
@@ -271,7 +299,7 @@ async function disconnect(text, tone = "idle") {
     byId("pixels").value = "3";
     byId("brightness").value = "255";
     displayRange("brightness", "100%");
-    byId("led-status").textContent = "Pico 2 연결 상태를 확인하려면 장치를 연결하세요.";
+    byId("led-status").textContent = "LED 모듈 상태를 확인하려면 장치를 연결하세요.";
     byId("calibration-status").textContent = "모든 키를 놓은 위치부터 측정하세요.";
     indicator("connection-state", "연결 안 됨");
     indicator("save-status", "저장 대기");
@@ -280,62 +308,71 @@ async function disconnect(text, tone = "idle") {
     finally { message(text, tone); }
 }
 
-connect.addEventListener("click", () => run(async () => {
-    if (link) {
-        await disconnect(drafts.size ? "연결이 해제됐습니다. 적용하지 않은 키 변경은 장치에 저장되지 않았습니다." : "연결이 해제됐습니다.");
-        return;
-    }
-    if (!navigator.hid) {
-        message("이 페이지에서 WebHID를 사용할 수 없습니다. Firefox라면 WebHID 확장과 데몬을 확인하세요.", "error");
-        return;
-    }
-    message("장치 선택 창에서 DJMAX 컨트롤러를 선택하세요. USB Serial로 표시될 수 있습니다.");
-    let devices;
-    try { devices = await navigator.hid.requestDevice({ filters: [djmaxHidFilter] }); }
-    catch (error) {
-        if (error.name === "SecurityError" || error.name === "NotAllowedError") throw error;
-        throw new Error("브라우저에서 HID 장치를 검색하지 못했습니다 · " + error.message);
-    }
-    const [device] = devices;
-    if (!device) {
-        message("장치를 선택하지 않았습니다. 목록이 비어 있으면 Teensy에 HID 펌웨어를 설치하고 USB를 다시 연결하세요.");
-        return;
-    }
-    const current = new HidLink(device, (payload) => {
-        if (link === current) onDeviceEvent(payload);
-    }, (error) => {
-        if (link === current) void disconnect(error.message, "error").catch((failure) => message(failure.message, "error"));
-    });
-    link = current;
-    indicator("connection-state", "연결 중", "pending");
-    message(`${device.productName || "DJMAX HID"} 연결 및 펌웨어 확인 중…`);
-    try {
-        const version = await current.open();
-        firmwareVersion = version;
-        try {
-            const [kind, build, board, boot] = (await current.send("FWINFO")).split(" ");
-            if (kind === "FWINFO" && board === "TEENSY40" && /^\d+\.\d+\.\d+$/.test(build)) {
-                firmwareVersion = build;
-                hidBoot = boot === "HIDBOOT";
-            }
-        } catch (error) {
-            if (error.message !== "ERR COMMAND") throw error;
+function connectDevice(forcePicker = false) {
+    return run(async () => {
+        if (link) {
+            await disconnect(drafts.size ? "연결이 해제됐습니다. 적용하지 않은 키 변경은 장치에 저장되지 않았습니다." : "연결이 해제됐습니다.");
+            return;
         }
-        for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
-        showLed(await current.send("LEDGET"));
-        ready = true;
-        watchPico(current);
-        indicator("connection-state", "USB HID 연결됨", "ok");
-        message(`펌웨어 ${firmwareVersion} · 키를 선택해 설정을 시작하세요.`);
-        document.dispatchEvent(new Event("firmware-connection"));
-        renderKeyEditor();
-    } catch (error) {
-        if (link === current) await disconnect(error.message, "error");
-    }
-}));
+        if (!navigator.hid) {
+            message("이 페이지에서 WebHID를 사용할 수 없습니다. Firefox라면 WebHID 확장과 데몬을 확인하세요.", "error");
+            return;
+        }
+        let device = forcePicker ? null : permittedDevices[Number(knownDevices.value)];
+        if (!device) {
+            message("장치 선택 창에서 DJMAX 컨트롤러를 선택하세요. USB Serial로 표시될 수 있습니다.");
+            try { [device] = await navigator.hid.requestDevice({ filters: [djmaxHidFilter] }); }
+            catch (error) {
+                if (error.name === "SecurityError" || error.name === "NotAllowedError") throw error;
+                throw new Error("브라우저에서 HID 장치를 검색하지 못했습니다 · " + error.message);
+            }
+            void refreshDevices();
+        }
+        if (!device) {
+            message("장치를 선택하지 않았습니다. 목록이 비어 있으면 Teensy에 HID 펌웨어를 설치하고 USB를 다시 연결하세요.");
+            return;
+        }
+        const current = new HidLink(device, (payload) => {
+            if (link === current) onDeviceEvent(payload);
+        }, (error) => {
+            if (link === current) void disconnect(error.message, "error").catch((failure) => message(failure.message, "error"));
+        });
+        link = current;
+        indicator("connection-state", "연결 중", "pending");
+        message(`${device.productName || "DJMAX HID"} 연결 및 펌웨어 확인 중…`);
+        try {
+            const version = await current.open();
+            firmwareVersion = version;
+            try {
+                const [kind, build, board, boot] = (await current.send("FWINFO")).split(" ");
+                if (kind === "FWINFO" && board === "TEENSY40" && /^\d+\.\d+\.\d+$/.test(build)) {
+                    firmwareVersion = build;
+                    hidBoot = boot === "HIDBOOT";
+                }
+            } catch (error) {
+                if (error.message !== "ERR COMMAND") throw error;
+            }
+            for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
+            showLed(await current.send("LEDGET"));
+            ready = true;
+            watchPico(current);
+            indicator("connection-state", "USB HID 연결됨", "ok");
+            message(`펌웨어 ${firmwareVersion} · 키를 선택해 설정을 시작하세요.`);
+            document.dispatchEvent(new Event("firmware-connection"));
+            renderKeyEditor();
+        } catch (error) {
+            if (link === current) await disconnect(error.message, "error");
+        }
+    });
+}
 
+connect.addEventListener("click", () => connectDevice());
+addDevice.addEventListener("click", () => connectDevice(true));
+void refreshDevices();
+navigator.hid?.addEventListener("connect", refreshDevices);
 if (location.protocol === "file:") message("파일로 열었습니다. 장치 선택이 차단되면 Start_Web.cmd로 다시 여세요.");
 navigator.hid?.addEventListener("disconnect", ({ device }) => {
+    void refreshDevices();
     if (link?.device === device) void disconnect("장치가 분리됐습니다.").catch((error) => message(error.message, "error"));
 });
 

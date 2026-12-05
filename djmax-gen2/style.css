@@ -29,7 +29,7 @@ p { color: var(--muted); line-height: 1.5; }
 .status-bar p { overflow-wrap: anywhere; }
 .save-controls { flex-shrink: 0; }
 .state { display: inline-flex; gap: .4rem; align-items: center; color: var(--muted); font-size: .78rem; white-space: nowrap; }
-.state[hidden] { display: none; }
+[hidden] { display: none !important; }
 .state::before { content: ""; width: .46rem; height: .46rem; border-radius: 50%; background: currentColor; }
 [data-tone="ok"] { color: var(--green); }
 [data-tone="pending"] { color: var(--amber); }

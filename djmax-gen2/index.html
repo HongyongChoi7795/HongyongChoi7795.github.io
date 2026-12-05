@@ -6,7 +6,7 @@
   <title>DJMAX GEN2 · USB 설정</title>
   <link rel="stylesheet" href="style.css?v=4">
   <script defer src="hid.js"></script>
-  <script defer src="app.js?v=4"></script>
+  <script defer src="app.js?v=5"></script>
   <script defer src="firmware-update.js?v=1"></script>
 </head>
 <body>
@@ -18,6 +18,8 @@
     </div>
     <div class="connection">
       <span id="connection-state" class="state" data-tone="idle">연결 안 됨</span>
+      <select id="known-devices" aria-label="연결 허용된 DJMAX 장치" hidden></select>
+      <button id="add-device" type="button" hidden>장치 추가</button>
       <button id="connect" type="button" class="primary">HID 장치 연결</button>
     </div>
   </header>
@@ -25,7 +27,7 @@
   <div class="status-bar">
     <p id="status" role="status">USB 컨트롤러를 연결한 뒤 HID 장치 연결을 누르세요.</p>
     <div class="save-controls">
-      <span id="pico-state" class="state" data-tone="pending" role="status" hidden>Pico 2 연결 안 됨</span>
+      <span id="pico-state" class="state" data-tone="pending" role="status" hidden>LED 모듈 없음</span>
       <span id="save-status" class="state" data-tone="idle">저장 대기</span>
       <button id="save" type="button" disabled>지금 저장</button>
     </div>
@@ -104,7 +106,7 @@
 
       <form id="led" class="panel" hidden>
         <div class="panel-heading">
-          <div><h2>LED</h2><p id="led-status">Pico 2 연결 상태를 확인하려면 장치를 연결하세요.</p></div>
+          <div><h2>LED</h2><p id="led-status">LED 모듈 상태를 확인하려면 장치를 연결하세요.</p></div>
         </div>
         <fieldset id="led-controls" disabled>
           <div class="selects">
