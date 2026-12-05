@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>컨트롤러 웹 설정기</title>
+  <script defer src="devices.js"></script>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, "Malgun Gothic", sans-serif; background: #10131a; color: #edf1f7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 48rem; padding: clamp(1rem, 5vw, 3rem); margin: 2rem auto; }
+    header, li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(1.65rem, 5vw, 2.45rem); letter-spacing: -.04em; }
+    h2 { font-size: 1.15rem; }
+    section { background: #191e28; border: 1px solid #383f50; border-radius: .85rem; padding: 1.25rem; margin: 1rem 0; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { margin-top: .65rem; padding: .8rem 0; border-top: 1px solid #383f50; }
+    #device-status, small { color: #b4bed0; }
+    #device-status { margin-top: .65rem; line-height: 1.55; }
+    small { display: block; margin-top: .22rem; }
+    a, button { font: inherit; font-weight: 650; }
+    a { color: #d3c7ff; }
+    button { cursor: pointer; min-height: 2.65rem; padding: .45rem .85rem; border-radius: .55rem; border: 0; background: #c9bbff; color: #211a35; }
+    button:disabled { opacity: .55; cursor: default; }
+    :focus-visible { outline: 2px solid #c9bbff; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>컨트롤러 웹 설정기</h1>
+    <button id="add-device" type="button" disabled>장치 추가</button>
+  </header>
+  <section aria-labelledby="connected-heading">
+    <h2 id="connected-heading">연결된 장치</h2>
+    <p id="device-status" role="status">브라우저에서 허용한 장치를 확인하고 있습니다.</p>
+    <ul id="devices"></ul>
+  </section>
+  <section aria-labelledby="supported-heading">
+    <h2 id="supported-heading">지원 설정기</h2>
+    <ul id="configurators">
+      <li><a href="./djmax-gen2/" data-vendor="cafe" data-product="4031" data-usage-page="ffab" data-usage="0200">디맥콘 Gen2 웹 설정기</a></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
