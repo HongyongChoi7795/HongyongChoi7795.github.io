@@ -15,6 +15,9 @@ let selected = 0;
 let telemetry = null;
 let calibration = null;
 let ledSaved = null;
+let firmwareVersion = null;
+let hidBoot = false;
+let deactivatingForUpdate = false;
 let picoConnected = null;
 let picoMonitor;
 
@@ -128,7 +131,7 @@ function editKey() {
 
 function updateControls() {
     const calibrating = Boolean(calibration || telemetry?.rest || telemetry?.bottom);
-    const disabled = !ready || busy;
+    const disabled = !ready || busy || deactivatingForUpdate;
     byId("key-controls").disabled = disabled || calibrating;
     const ledVisible = ready && picoConnected === true;
     byId("led").hidden = !ledVisible;
@@ -141,7 +144,7 @@ function updateControls() {
     apply.disabled = !drafts.has(selected);
     byId("apply-led").disabled = !ledSaved || !ledFields.some((id) => byId(id).value !== ledSaved[id]);
     byId("save").disabled = disabled || calibrating;
-    connect.disabled = busy;
+    connect.disabled = busy || deactivatingForUpdate;
     connect.textContent = link ? "연결 해제" : "HID 장치 연결";
 }
 
@@ -252,6 +255,9 @@ function onDeviceEvent(payload) {
 async function disconnect(text, tone = "idle") {
     const old = link;
     link = null;
+    firmwareVersion = null;
+    hidBoot = false;
+    document.dispatchEvent(new Event("firmware-connection"));
     clearInterval(picoMonitor);
     picoConnected = null;
     ready = false;
@@ -305,12 +311,23 @@ connect.addEventListener("click", () => run(async () => {
     message(`${device.productName || "DJMAX HID"} 연결 및 펌웨어 확인 중…`);
     try {
         const version = await current.open();
+        firmwareVersion = version;
+        try {
+            const [kind, build, board, boot] = (await current.send("FWINFO")).split(" ");
+            if (kind === "FWINFO" && board === "TEENSY40" && /^\d+\.\d+\.\d+$/.test(build)) {
+                firmwareVersion = build;
+                hidBoot = boot === "HIDBOOT";
+            }
+        } catch (error) {
+            if (error.message !== "ERR COMMAND") throw error;
+        }
         for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
         showLed(await current.send("LEDGET"));
         ready = true;
         watchPico(current);
         indicator("connection-state", "USB HID 연결됨", "ok");
-        message(`펌웨어 ${version} · 키를 선택해 설정을 시작하세요.`);
+        message(`펌웨어 ${firmwareVersion} · 키를 선택해 설정을 시작하세요.`);
+        document.dispatchEvent(new Event("firmware-connection"));
         renderKeyEditor();
     } catch (error) {
         if (link === current) await disconnect(error.message, "error");

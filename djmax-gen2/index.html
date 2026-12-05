@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DJMAX GEN2 · USB 설정</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script defer src="hid.js"></script>
-  <script defer src="app.js?v=3"></script>
+  <script defer src="app.js?v=4"></script>
+  <script defer src="firmware-update.js?v=1"></script>
 </head>
 <body>
 <main class="shell">
@@ -119,6 +120,17 @@
       </form>
     </div>
   </div>
+  <section class="panel firmware-panel" aria-labelledby="firmware-heading">
+    <div class="panel-heading">
+      <div><h2 id="firmware-heading">Teensy 펌웨어</h2><p id="firmware-status" role="status">최신 버전을 확인하는 중입니다.</p></div>
+    </div>
+    <div class="firmware-actions">
+      <button id="firmware-prepare" type="button" disabled>업데이트 준비</button>
+      <button id="firmware-flash" type="button" class="primary" hidden>Teensy 선택 및 설치</button>
+      <button id="firmware-cancel" type="button" hidden>취소</button>
+      <a href="firmware/DJMAX_GEN2_v0.7.0.dmgfw" download>기존 0.7.0 패키지 다운로드</a>
+    </div>
+  </section>
 </main>
 </body>
 </html>
