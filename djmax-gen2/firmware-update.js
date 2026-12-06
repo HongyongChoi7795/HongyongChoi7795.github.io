@@ -125,46 +125,51 @@ async function findNewBootloader(runtime, before) {
     return null;
 }
 
-prepareUpdate.addEventListener("click", () => run(async () => {
-    if (!latestFirmware || deactivatingForUpdate || calibration || telemetry?.rest || telemetry?.bottom ||
-        (firmwareVersion && compareFirmwareVersions(firmwareVersion, latestFirmware.version) >= 0)) return;
-    deactivatingForUpdate = true;
-    prepareUpdate.disabled = true;
-    firmwareStatus.textContent = "최신 업데이트를 내려받아 검증하고 있습니다.";
-    try {
-        firmwareBlocks = await readLatestImage();
-        const current = link;
-        if (current && hidBoot) {
-            if (!ready || drafts.size) throw new Error("키 변경을 적용하거나 초기화한 뒤 업데이트하세요.");
-            if (ledSaved && ledFields.some((id) => byId(id).value !== ledSaved[id])) {
-                throw new Error("LED 변경을 적용하거나 원래 값으로 되돌린 뒤 업데이트하세요.");
-            }
-            const before = await permittedHidDevices();
-            if (await current.send("BOOT") !== "BOOT READY") throw new Error("부트로더 진입을 확인하지 못했습니다.");
-            if (link === current) await disconnect(`${productName}이 업데이트 모드로 전환됩니다.`);
-            firmwareStatus.textContent = "브라우저에서 허용한 업데이트 모드 장치를 확인하는 중입니다.";
-            const bootloader = await findNewBootloader(current.device, before);
-            if (bootloader) {
-                try { await installFromBootloader(bootloader); return; }
-                catch (error) {
-                    firmwareStatus.textContent = `설치 실패 · ${error.message}`;
-                    prepareUpdate.hidden = true;
-                    flashUpdate.hidden = cancelUpdate.hidden = false;
-                    return;
+// run() blocks other device actions while busy, so the post-update reconnect happens after it returns.
+prepareUpdate.addEventListener("click", async () => {
+    let installed = null;
+    await run(async () => {
+        if (!latestFirmware || deactivatingForUpdate || calibration || telemetry?.rest || telemetry?.bottom ||
+            (firmwareVersion && compareFirmwareVersions(firmwareVersion, latestFirmware.version) >= 0)) return;
+        deactivatingForUpdate = true;
+        prepareUpdate.disabled = true;
+        firmwareStatus.textContent = "최신 업데이트를 내려받아 검증하고 있습니다.";
+        try {
+            firmwareBlocks = await readLatestImage();
+            const current = link;
+            if (current && hidBoot) {
+                if (!ready || drafts.size) throw new Error("키 변경을 적용하거나 초기화한 뒤 업데이트하세요.");
+                if (ledSaved && ledFields.some((id) => byId(id).value !== ledSaved[id])) {
+                    throw new Error("LED 변경을 적용하거나 원래 값으로 되돌린 뒤 업데이트하세요.");
                 }
+                const before = await permittedHidDevices();
+                if (await current.send("BOOT") !== "BOOT READY") throw new Error("부트로더 진입을 확인하지 못했습니다.");
+                if (link === current) await disconnect(`${productName}이 업데이트 모드로 전환됩니다.`);
+                firmwareStatus.textContent = "브라우저에서 허용한 업데이트 모드 장치를 확인하는 중입니다.";
+                const bootloader = await findNewBootloader(current.device, before);
+                if (bootloader) {
+                    try { installed = await installFromBootloader(bootloader); return; }
+                    catch (error) {
+                        firmwareStatus.textContent = `설치 실패 · ${error.message}`;
+                        prepareUpdate.hidden = true;
+                        flashUpdate.hidden = cancelUpdate.hidden = false;
+                        return;
+                    }
+                }
+                firmwareStatus.textContent = "처음 사용하거나 장치를 구분할 수 없는 경우 설치를 누르고, 목록에서 Unknown 장치(16c0:0478)를 선택하세요. 업데이트 모드 장치는 이름이 없어 이렇게 표시됩니다.";
+            } else {
+                firmwareStatus.textContent = "이전 버전에서는 최초 한 번 PROGRAM 버튼을 눌러야 합니다. 누른 뒤 설치를 누르고, 목록에서 Unknown 장치(16c0:0478)를 선택하세요.";
             }
-            firmwareStatus.textContent = "처음 사용하거나 장치를 구분할 수 없는 경우 설치를 누르고, 목록에서 Unknown 장치(16c0:0478)를 선택하세요. 업데이트 모드 장치는 이름이 없어 이렇게 표시됩니다.";
-        } else {
-            firmwareStatus.textContent = "이전 버전에서는 최초 한 번 PROGRAM 버튼을 눌러야 합니다. 누른 뒤 설치를 누르고, 목록에서 Unknown 장치(16c0:0478)를 선택하세요.";
+            prepareUpdate.hidden = true;
+            flashUpdate.hidden = cancelUpdate.hidden = false;
+        } catch (error) {
+            endFirmwareUpdate();
+            showFirmwareVersion();
+            firmwareStatus.textContent = error.message === "ERR RELEASE_KEYS" ? "모든 키를 놓고 보정을 마친 뒤 다시 시도하세요." : error.message;
         }
-        prepareUpdate.hidden = true;
-        flashUpdate.hidden = cancelUpdate.hidden = false;
-    } catch (error) {
-        endFirmwareUpdate();
-        showFirmwareVersion();
-        firmwareStatus.textContent = error.message === "ERR RELEASE_KEYS" ? "모든 키를 놓고 보정을 마친 뒤 다시 시도하세요." : error.message;
-    }
-}));
+    });
+    if (installed !== null) await finishInstall(installed);
+});
 
 cancelUpdate.addEventListener("click", () => {
     if (firmwareUpdating) return;
@@ -224,31 +229,57 @@ async function flashTeensy(device) {
     }
 }
 
+// After flashing, the controller restarts with the same USB identity, so the browser
+// keeps its permission: wait for it to come back and connect without a page reload.
+async function reconnectAfterUpdate() {
+    const deadline = performance.now() + 20000;
+    while (performance.now() < deadline) {
+        await refreshDevices();
+        const device = permittedDevices.find((candidate) => !candidate.opened);
+        if (device) {
+            await connectDevice(false, device);
+            if (link) return true;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    return false;
+}
+
 async function installFromBootloader(device) {
     if (!isTeensyBootloader(device)) throw new Error("업데이트 모드 장치가 아닙니다.");
     const rebooted = await flashTeensy(device);
     endFirmwareUpdate();
     showFirmwareVersion();
+    return rebooted;
+}
+
+async function finishInstall(rebooted) {
     firmwareStatus.textContent = rebooted ?
-        "전송을 마쳤습니다. 재부팅 후 HID를 다시 연결해 버전을 확인하세요." :
-        "전체 블록을 전송했지만 재시작 응답을 확인하지 못했습니다. USB를 다시 연결해 버전을 확인하세요.";
+        `전송을 마쳤습니다. ${productName}이 다시 시작되면 자동으로 연결합니다.` :
+        `전체 블록을 전송했습니다. ${productName}이 다시 시작되면 자동으로 연결합니다.`;
+    if (await reconnectAfterUpdate()) return;
+    firmwareStatus.textContent = rebooted ?
+        "자동으로 연결하지 못했습니다. 페이지를 새로고침한 뒤 HID 장치 연결을 눌러 버전을 확인하세요." :
+        "재시작 응답을 확인하지 못했습니다. USB를 뽑았다 다시 꽂고 페이지를 새로고침한 뒤 HID 장치 연결을 눌러 버전을 확인하세요.";
 }
 
 flashUpdate.addEventListener("click", async () => {
     if (!firmwareBlocks || firmwareUpdating) return;
     firmwareUpdating = true;
     flashUpdate.disabled = cancelUpdate.disabled = true;
+    let installed = null;
     try {
         const [device] = await navigator.hid.requestDevice({ filters: [bootFilter] });
         if (!device) {
             firmwareStatus.textContent = "업데이트 모드 장치를 선택하지 않았습니다. 설치 버튼을 눌러 다시 시도하세요.";
             return;
         }
-        await installFromBootloader(device);
+        installed = await installFromBootloader(device);
     } catch (error) {
         firmwareStatus.textContent = `설치 실패 · ${error.message}`;
     } finally {
         firmwareUpdating = false;
         flashUpdate.disabled = cancelUpdate.disabled = false;
     }
+    if (installed !== null) await finishInstall(installed);
 });
