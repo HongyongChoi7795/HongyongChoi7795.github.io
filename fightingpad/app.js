@@ -20,7 +20,7 @@
         input: $("input-state"), boardId: $("board-id"), save: $("save"), board: $("board"),
         selection: $("selection"), editor: $("editor"), action: $("action"), key: $("key"),
         bindingControls: $("binding-controls"), bind: $("bind"), unlink: $("unlink"), editCombos: $("edit-combos"),
-        note: $("editor-note")
+        note: $("editor-note"), comboTab: document.querySelector('.dock [data-view="combos"]'), comboEditor: $("combo-editor")
     };
 
     const app = {
@@ -87,9 +87,14 @@
         ui.editor.disabled = !(editable || capturing);
         ui.key.disabled = !editable || pin === 0;
         ui.key.textContent = pin === 0 ? "키보드에서 키 선택" : "키 선택  ·  " + P.keyName(app.keys[pin - 1]);
-        ui.action.closest(".field").hidden = ui.editCombos.hidden = !app.combos;
+        ui.action.closest(".field").hidden = ui.editCombos.hidden = ui.comboTab.hidden = !app.combos;
         ui.action.disabled = !editable || pin === 0;
-        ui.editCombos.disabled = !editable || !app.combos;
+        ui.editCombos.disabled = !app.combos;
+        ui.comboEditor.disabled = !editable || !app.combos;
+        if (app.combos !== shownCombos) {
+            shownCombos = app.combos;
+            if (app.combos) { refreshDirection(); fillSteps(0); }
+        }
         ui.save.disabled = !editable || !isDirty();
         ui.save.textContent = isDirty() ? "보드에 저장 •" : "보드에 저장";
         ui.selection.textContent = app.selected < 0 ? "버튼 위치 미선택"
@@ -143,7 +148,7 @@
         const current = app.board?.device;
         const counts = new Map();
         ui.known.replaceChildren(...app.devices.map((device, index) => {
-            const name = device.productName || "Pico 2 GPIO Keyboard";
+            const name = device.productName || "Fighting Pad";
             const n = (counts.get(name) || 0) + 1;
             counts.set(name, n);
             return new Option(n > 1 ? `${name} (${n})` : name, String(index));
@@ -334,20 +339,22 @@
         } finally { app.dialogOpen = false; render(); }
     });
 
-    ui.action.addEventListener("change", async () => {
+    ui.action.addEventListener("change", () => {
         if (!canEdit() || !app.combos || app.selected < 0 || app.positions[app.selected] === 0) return;
         const index = app.selected, option = Number(ui.action.value);
-        if (option >= 1 && option <= P.SLOT_COUNT && app.combos.slots[option - 1].length === 0) {
-            if (!(await editCombos(option - 1)) || app.combos.slots[option - 1].length === 0) { render(); return; }
-        }
         app.combos.bindings[index] = option;
+        if (option >= 1 && option <= P.SLOT_COUNT && app.combos.slots[option - 1].length === 0) {
+            setStatus(number(index) + "번에 콤보 " + option + "을(를) 지정했습니다. 콤보가 비어 있으니 단계를 추가하세요.");
+            openCombos(option - 1);
+            return;
+        }
         setStatus(number(index) + "번 동작을 지정했습니다. 적용하려면 보드에 저장하세요.");
         render();
     });
 
     ui.editCombos.addEventListener("click", () => {
         const binding = app.selected < 0 || !app.combos ? 0 : app.combos.bindings[app.selected];
-        void editCombos(binding >= 1 && binding <= P.SLOT_COUNT ? binding - 1 : 0);
+        openCombos(binding >= 1 && binding <= P.SLOT_COUNT ? binding - 1 : Number(cd.slot.value));
     });
 
     ui.save.addEventListener("click", async () => {
@@ -368,15 +375,15 @@
         });
     });
 
-    // ---------- combo editor ----------
+    // ---------- combo editor (combos view; edits app.combos directly, saved with 보드에 저장) ----------
     const cd = {
-        dialog: $("combo-dialog"), slot: $("combo-slot"), left: $("combo-left"), right: $("combo-right"),
+        slot: $("combo-slot"), left: $("combo-left"), right: $("combo-right"),
         facing: $("combo-facing"), steps: $("combo-steps"), empty: $("combo-empty"), add: $("step-add"),
         remove: $("step-remove"), up: $("step-up"), down: $("step-down"), keys: $("step-keys"), ms: $("step-ms"),
-        feedback: $("combo-feedback"), apply: $("combo-apply"), cancel: $("combo-cancel")
+        feedback: $("combo-feedback")
     };
-    let draft = null, stepIndex = -1, comboFinish = null, nestedPicker = false;
-    const current = () => draft.slots[Number(cd.slot.value)];
+    let shownCombos = null, stepIndex = -1;
+    const current = () => app.combos.slots[Number(cd.slot.value)];
 
     function fillSteps(index) {
         const steps = current();
@@ -413,47 +420,63 @@
     }
 
     function refreshDirection() {
-        cd.left.textContent = "왼쪽  " + P.keyName(draft.left);
-        cd.right.textContent = "오른쪽  " + P.keyName(draft.right);
-        cd.facing.checked = draft.facingLeft;
+        cd.left.textContent = "왼쪽  " + P.keyName(app.combos.left);
+        cd.right.textContent = "오른쪽  " + P.keyName(app.combos.right);
+        cd.facing.checked = app.combos.facingLeft;
     }
 
-    async function nestedPick(initial, multiple, title) {
-        nestedPicker = true;
-        try { return await window.pickKeys(initial, multiple, title); }
-        finally { nestedPicker = false; }
+    // Steps edited, re-render so the save button reflects the change.
+    function stepsChanged(index) { fillSteps(index); render(); }
+
+    async function pickForCombo(initial, multiple, title) {
+        if (!canEdit() || !app.combos) return null;
+        const combos = app.combos;
+        app.dialogOpen = true;
+        try {
+            const result = await window.pickKeys(initial, multiple, title);
+            return combos === app.combos ? result : null;
+        } finally { app.dialogOpen = false; render(); }
     }
 
     async function editStepKeys() {
         if (stepIndex < 0) return;
         const index = stepIndex, step = current()[index];
-        const result = await nestedPick(step.keys, true);
-        if (result) { current()[index] = { ms: step.ms, keys: result }; fillSteps(index); }
+        const result = await pickForCombo(step.keys, true);
+        if (result) { current()[index] = { ms: step.ms, keys: result }; stepsChanged(index); }
     }
 
     async function changeDirection(isLeft) {
-        const result = await nestedPick([isLeft ? draft.left : draft.right], false, isLeft ? "왼쪽 키 선택" : "오른쪽 키 선택");
+        const combos = app.combos;
+        const result = await pickForCombo([isLeft ? combos.left : combos.right], false, isLeft ? "왼쪽 키 선택" : "오른쪽 키 선택");
         if (!result) return;
-        if (result.length === 0 || result[0] === (isLeft ? draft.right : draft.left)) {
+        if (result.length === 0 || result[0] === (isLeft ? combos.right : combos.left)) {
             cd.feedback.textContent = "왼쪽과 오른쪽에 서로 다른 키를 지정하세요.";
             return;
         }
-        if (isLeft) draft.left = result[0]; else draft.right = result[0];
+        if (isLeft) combos.left = result[0]; else combos.right = result[0];
         cd.feedback.textContent = "";
         refreshDirection();
+        render();
+    }
+
+    function openCombos(slot) {
+        cd.slot.value = String(slot);
+        if (app.combos) fillSteps(0);
+        render();
+        window.FightingPadViews.show("combos");
     }
 
     cd.slot.addEventListener("change", () => fillSteps(0));
     cd.left.addEventListener("click", () => void changeDirection(true));
     cd.right.addEventListener("click", () => void changeDirection(false));
-    cd.facing.addEventListener("change", () => { draft.facingLeft = cd.facing.checked; });
-    cd.add.addEventListener("click", () => { current().push({ ms: 50, keys: [] }); fillSteps(current().length - 1); });
-    cd.remove.addEventListener("click", () => { const i = stepIndex; current().splice(i, 1); fillSteps(i); });
+    cd.facing.addEventListener("change", () => { app.combos.facingLeft = cd.facing.checked; render(); });
+    cd.add.addEventListener("click", () => { current().push({ ms: 50, keys: [] }); stepsChanged(current().length - 1); });
+    cd.remove.addEventListener("click", () => { const i = stepIndex; current().splice(i, 1); stepsChanged(i); });
     const move = (delta) => {
         const steps = current(), i = stepIndex;
         const [item] = steps.splice(i, 1);
         steps.splice(i + delta, 0, item);
-        fillSteps(i + delta);
+        stepsChanged(i + delta);
     };
     cd.up.addEventListener("click", () => move(-1));
     cd.down.addEventListener("click", () => move(1));
@@ -463,6 +486,7 @@
         if (stepIndex < 0 || !Number.isInteger(value) || value < P.MIN_MS || value > P.MAX_MS) return;
         current()[stepIndex].ms = value;
         cd.steps.children[stepIndex].lastChild.textContent = value + " ms";
+        render();
     });
     cd.ms.addEventListener("change", () => {
         if (stepIndex < 0) return;
@@ -471,39 +495,8 @@
         cd.ms.value = clamped;
         current()[stepIndex].ms = clamped;
         cd.steps.children[stepIndex].lastChild.textContent = clamped + " ms";
+        render();
     });
-
-    function finishCombo(ok) {
-        const resolve = comboFinish;
-        comboFinish = null;
-        cd.dialog.close();
-        resolve?.(ok);
-    }
-    cd.apply.addEventListener("click", () => {
-        try {
-            P.encodeCombos(draft, new Array(P.PIN_COUNT).fill(0));
-            finishCombo(true);
-        } catch (error) { cd.feedback.textContent = error.message; }
-    });
-    cd.cancel.addEventListener("click", () => finishCombo(false));
-    cd.dialog.addEventListener("cancel", (event) => { event.preventDefault(); if (!nestedPicker) finishCombo(false); });
-
-    async function editCombos(slot) {
-        if (!canEdit() || !app.combos) return false;
-        const board = app.board;
-        draft = P.copyCombos(app.combos);
-        cd.slot.value = String(slot);
-        refreshDirection();
-        fillSteps(0);
-        app.dialogOpen = true;
-        try {
-            const ok = await new Promise((resolve) => { comboFinish = resolve; cd.dialog.showModal(); });
-            if (!ok || board !== app.board) return false;
-            app.combos = draft;
-            setStatus("콤보를 편집했습니다. 적용하려면 보드에 저장하세요.");
-            return true;
-        } finally { app.dialogOpen = false; render(); }
-    }
 
     // ---------- wiring ----------
     ui.known.addEventListener("change", async () => {

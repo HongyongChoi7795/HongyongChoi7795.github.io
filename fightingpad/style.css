@@ -23,6 +23,7 @@ a { color: var(--accent); }
 
 /* Views: an element shows only when its data-for lists the current view. */
 body[data-view="buttons"] [data-for]:not([data-for~="buttons"]),
+body[data-view="combos"] [data-for]:not([data-for~="combos"]),
 body[data-view="firmware"] [data-for]:not([data-for~="firmware"]) { display: none; }
 
 /* Top bar */
@@ -53,6 +54,8 @@ h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: -.02em; white-space: 
 .panel { background: var(--surface); border-radius: 1.25rem; padding: clamp(1rem, 3vw, 1.6rem); min-width: 0; }
 h3 { font-size: 1.15rem; font-weight: 600; margin-bottom: .35rem; }
 .hint { font-size: .84rem; margin-bottom: 1rem; }
+.view-grid > .combo-panel { max-width: 48rem; }
+.feedback:empty { display: none; }
 #selection { font-size: .86rem; margin-bottom: 1.1rem; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: .7rem; }
 
@@ -102,9 +105,12 @@ button.primary:hover:not(:disabled) { background: #a6ede1; }
 .fw-steps { margin-top: 1rem; padding: .9rem; border: 1px solid #5d5640; border-radius: .7rem; background: #221f17; display: grid; gap: .7rem; }
 .fw-steps p { color: #f3e3bf; font-size: .86rem; }
 .fw-steps .firmware-actions { margin-top: 0; }
-.help { margin-top: 1rem; font-size: .82rem; }
+.help { margin-top: 1.2rem; font-size: .82rem; }
 .help summary { cursor: pointer; color: var(--muted); }
 .help p { margin-top: .5rem; }
+.help .firmware-actions { margin-top: .8rem; }
+.downloads { margin-top: 1.4rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font-size: .86rem; }
+.downloads:not(:has(a:not([hidden]))) { display: none; }
 .help strong { color: #dfe6f0; }
 
 /* Dialogs */

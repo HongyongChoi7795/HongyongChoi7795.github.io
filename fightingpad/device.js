@@ -10,7 +10,7 @@
             this.queue = Promise.resolve();
         }
 
-        get label() { return this.device.productName || "Pico 2 GPIO Keyboard"; }
+        get label() { return this.device.productName || "Fighting Pad"; }
 
         async open() {
             if (this.device.opened) return;

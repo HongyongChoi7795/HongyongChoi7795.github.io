@@ -10,24 +10,34 @@
     const ui = {
         status: $("firmware-status"), latest: $("fw-latest"), connected: $("fw-connected"), recovery: $("fw-recovery"),
         file: $("fw-file"), steps: $("fw-steps"), stepText: $("fw-step-text"), drive: $("fw-drive"),
-        download: $("fw-download"), cancel: $("fw-cancel")
+        download: $("fw-download"), cancel: $("fw-cancel"), package: $("fw-package")
     };
-    let latest = null;       // { version, uf2, sha256 } from firmware/latest.json, if published
+    let latest = null;       // { version: "3.6", uf2, sha256, code } from firmware/latest.json, if published
     let job = null;          // active update: { image, expectedId, others, url, watching }
+
+    // "3.6" -> 0x0306, the encoding of the firmware ID and P.versionLabel.
+    function versionCode(text) {
+        const [major, minor] = String(text).split(".");
+        return (Number(major) << 8) | Number.parseInt(minor || "0", 16);
+    }
 
     function showStatus() {
         if (job) return;
-        const parts = [];
-        if (app.baseline) parts.push(`현재 ${P.versionLabel(app.baseline.version)} (${app.baseline.firmware})`);
-        else parts.push("보드를 연결하면 현재 펌웨어 버전을 확인합니다.");
-        if (latest) parts.push(`배포 버전 ${latest.version}`);
-        ui.status.textContent = parts.join(" · ");
-        ui.status.dataset.tone = "";
         const idle = !app.busy && !app.capture && !app.updating;
+        const current = app.baseline?.version;
+        let text, newer = false;
+        if (!latest) text = app.baseline ? `현재 ${P.versionLabel(current)}` : "최신 버전을 확인하는 중입니다.";
+        else if (!app.board) text = `최신 v${latest.version}. 현재 버전은 Fighting Pad를 연결하면 확인할 수 있습니다.`;
+        else {
+            newer = current < latest.code;
+            text = `현재 ${P.versionLabel(current)} · 최신 v${latest.version} · `
+                + (newer ? "업데이트 권장" : current === latest.code ? "최신 버전" : "설치 버전이 더 최신입니다.");
+        }
+        ui.status.textContent = text;
+        ui.status.dataset.tone = "";
         ui.connected.disabled = !idle || !app.board;
         ui.recovery.disabled = !idle;
-        ui.latest.hidden = !latest;
-        ui.latest.disabled = !idle;
+        ui.latest.disabled = !idle || !app.board || !newer;
     }
     app.onRender = showStatus;
 
@@ -189,8 +199,8 @@
     }
 
     ui.connected.addEventListener("click", () => void begin(false, imageFromFile));
-    ui.recovery.addEventListener("click", () => void begin(true, imageFromFile));
-    ui.latest.addEventListener("click", () => void begin(!app.board, imageFromLatest));
+    ui.recovery.addEventListener("click", () => void begin(true, latest ? imageFromLatest : imageFromFile));
+    ui.latest.addEventListener("click", () => void begin(false, imageFromLatest));
     ui.drive.addEventListener("click", () => void writeToDrive());
     ui.download.addEventListener("click", () => {
         if (!job) return;
@@ -218,7 +228,14 @@
 
     fetch("firmware/latest.json", { cache: "no-cache" })
         .then((response) => (response.ok ? response.json() : null))
-        .then((data) => { if (data?.uf2 && data?.version) latest = data; showStatus(); })
+        .then((data) => {
+            if (!data?.uf2 || !data?.version) return;
+            latest = { ...data, code: versionCode(data.version) };
+            ui.package.href = "firmware/" + data.uf2;
+            ui.package.textContent = `펌웨어 v${data.version} UF2 다운로드`;
+            ui.package.hidden = false;
+            showStatus();
+        })
         .catch(() => {});
     showStatus();
 })();

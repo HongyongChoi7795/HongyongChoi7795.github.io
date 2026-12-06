@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fighting Pad · Pico 2 버튼 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=5">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="protocol.js?v=1"></script>
-  <script defer src="device.js?v=1"></script>
+  <script defer src="device.js?v=2"></script>
   <script defer src="keypicker.js?v=1"></script>
-  <script defer src="app.js?v=1"></script>
-  <script defer src="firmware.js?v=1"></script>
-  <script defer src="views.js?v=1"></script>
+  <script defer src="app.js?v=2"></script>
+  <script defer src="firmware.js?v=2"></script>
+  <script defer src="views.js?v=2"></script>
 </head>
 <body data-view="buttons">
 <header class="topbar">
@@ -40,6 +40,7 @@
 
   <div class="view-title">
     <h2 data-for="buttons">버튼 설정</h2>
+    <h2 data-for="combos">콤보</h2>
     <h2 data-for="firmware">업데이트</h2>
   </div>
 
@@ -74,21 +75,50 @@
           <button id="bind" type="button">다시 연결</button>
           <button id="unlink" type="button">연결 해제</button>
         </div>
-        <button id="edit-combos" type="button" class="wide">콤보 편집기</button>
+        <button id="edit-combos" type="button" class="wide">이 버튼의 콤보 편집 ›</button>
       </fieldset>
       <p class="note" id="editor-note"></p>
+    </section>
+  </div>
+
+  <div class="view-grid" data-for="combos">
+    <section class="panel single combo-panel" aria-label="콤보 편집">
+      <p class="hint">순서대로 실행됩니다. 키가 비어 있는 단계는 콤보 키를 모두 뗍니다. 바꾼 내용은 보드에 저장을 눌러야 적용됩니다.</p>
+      <fieldset id="combo-editor" disabled>
+        <div class="combo-settings">
+          <select id="combo-slot" aria-label="편집할 콤보">
+            <option value="0">콤보 1</option><option value="1">콤보 2</option><option value="2">콤보 3</option><option value="3">콤보 4</option>
+          </select>
+          <button id="combo-left" type="button">왼쪽</button>
+          <button id="combo-right" type="button">오른쪽</button>
+          <label class="check"><input id="combo-facing" type="checkbox"> 캐릭터가 왼쪽을 바라봄</label>
+        </div>
+        <div class="steps-wrap">
+          <table class="steps">
+            <thead><tr><th>순서</th><th>동시 입력</th><th>유지 시간</th></tr></thead>
+            <tbody id="combo-steps"></tbody>
+          </table>
+          <p id="combo-empty" class="note">단계가 없습니다. + 단계를 눌러 추가하세요.</p>
+        </div>
+        <div class="combo-controls">
+          <button id="step-add" type="button">+ 단계</button>
+          <button id="step-remove" type="button">삭제</button>
+          <button id="step-up" type="button">위로</button>
+          <button id="step-down" type="button">아래로</button>
+          <button id="step-keys" type="button">키보드에서 선택</button>
+          <label class="duration">유지 시간(ms) <input id="step-ms" type="number" min="17" max="5000" step="1" value="50"></label>
+        </div>
+        <p id="combo-feedback" class="feedback" role="alert"></p>
+      </fieldset>
     </section>
   </div>
 
   <div class="view-grid" data-for="firmware">
     <section class="panel single firmware-panel" aria-labelledby="firmware-heading">
       <h3 id="firmware-heading">Fighting Pad 업데이트</h3>
-      <p id="firmware-status" role="status">연결된 보드의 펌웨어 버전을 확인합니다.</p>
+      <p id="firmware-status" role="status">최신 버전을 확인하는 중입니다.</p>
       <div class="firmware-actions">
-        <button id="fw-latest" type="button" class="primary" hidden>최신 펌웨어 설치</button>
-        <button id="fw-connected" type="button" disabled>연결된 보드 업데이트 (UF2 선택)</button>
-        <button id="fw-recovery" type="button">BOOTSEL에서 복구</button>
-        <input id="fw-file" type="file" accept=".uf2" hidden>
+        <button id="fw-latest" type="button" class="primary" disabled>업데이트</button>
       </div>
       <div id="fw-steps" class="fw-steps" hidden>
         <p id="fw-step-text"></p>
@@ -99,11 +129,16 @@
         </div>
       </div>
       <details class="help">
-        <summary>업데이트 방법</summary>
-        <p><strong>보드가 위 목록에 보일 때</strong>는 연결된 보드 업데이트를 누르고 UF2를 고르세요. 보드가 BOOTSEL로 재시작하면 RP2350 드라이브를 선택해 설치합니다.</p>
-        <p><strong>보드가 보이지 않거나 이전 버전일 때</strong>는 보드를 분리한 뒤 BOOTSEL을 누른 채 USB를 연결하고 BOOTSEL에서 복구를 사용하세요. BOOTSEL 모드의 보드는 한 대만 연결하세요.</p>
-        <p>브라우저가 드라이브 선택을 막으면 UF2를 내려받아 RP2350 드라이브에 직접 끌어다 놓으세요. 재시작한 보드는 자동으로 다시 읽습니다.</p>
+        <summary>업데이트 방법 · 직접 설치</summary>
+        <p><strong>업데이트</strong>를 누르면 보드가 업데이트 모드(BOOTSEL)로 재시작하고 RP2350 드라이브가 나타납니다. 안내에 따라 그 드라이브를 선택하면 설치되고, 재시작한 보드에 자동으로 다시 연결합니다.</p>
+        <p>보드가 보이지 않거나 응답하지 않으면 보드를 분리한 뒤 BOOTSEL을 누른 채 USB를 연결하고 <strong>BOOTSEL에서 복구</strong>를 누르세요. BOOTSEL 모드의 보드는 한 대만 연결하세요.</p>
+        <div class="firmware-actions">
+          <button id="fw-recovery" type="button">BOOTSEL에서 복구</button>
+          <button id="fw-connected" type="button" disabled>UF2 파일로 업데이트</button>
+          <input id="fw-file" type="file" accept=".uf2" hidden>
+        </div>
       </details>
+      <div class="downloads"><a id="fw-package" href="firmware/latest.json" download hidden>펌웨어 UF2 다운로드</a></div>
     </section>
   </div>
 </main>
@@ -112,6 +147,10 @@
   <button type="button" data-view="buttons">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="3"/><circle cx="8" cy="12" r="2.2"/><circle cx="14" cy="10.5" r="1.2"/><circle cx="17.5" cy="10.5" r="1.2"/><circle cx="14" cy="14" r="1.2"/><circle cx="17.5" cy="14" r="1.2"/></svg>
     <span>버튼 설정</span>
+  </button>
+  <button type="button" data-view="combos" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1.5"/><rect x="3" y="14" width="6" height="6" rx="1.5"/><path d="M12 7h9M12 17h9M15 4l3 3-3 3M15 14l3 3-3 3"/></svg>
+    <span>콤보</span>
   </button>
   <button type="button" data-view="firmware">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
@@ -138,41 +177,5 @@
   </form>
 </dialog>
 
-<dialog id="combo-dialog" class="dialog combo-dialog" aria-labelledby="combo-title">
-  <form method="dialog">
-    <header class="dialog-header">
-      <h2 id="combo-title">콤보 편집기</h2>
-      <p>순서대로 실행됩니다. 키가 비어 있는 단계는 콤보 키를 모두 뗍니다.</p>
-    </header>
-    <div class="combo-settings">
-      <select id="combo-slot" aria-label="편집할 콤보">
-        <option value="0">콤보 1</option><option value="1">콤보 2</option><option value="2">콤보 3</option><option value="3">콤보 4</option>
-      </select>
-      <button id="combo-left" type="button">왼쪽</button>
-      <button id="combo-right" type="button">오른쪽</button>
-      <label class="check"><input id="combo-facing" type="checkbox"> 캐릭터가 왼쪽을 바라봄</label>
-    </div>
-    <div class="steps-wrap">
-      <table class="steps">
-        <thead><tr><th>순서</th><th>동시 입력</th><th>유지 시간</th></tr></thead>
-        <tbody id="combo-steps"></tbody>
-      </table>
-      <p id="combo-empty" class="note">단계가 없습니다. + 단계를 눌러 추가하세요.</p>
-    </div>
-    <div class="combo-controls">
-      <button id="step-add" type="button">+ 단계</button>
-      <button id="step-remove" type="button">삭제</button>
-      <button id="step-up" type="button">위로</button>
-      <button id="step-down" type="button">아래로</button>
-      <button id="step-keys" type="button">키보드에서 선택</button>
-      <label class="duration">유지 시간(ms) <input id="step-ms" type="number" min="17" max="5000" step="1" value="50"></label>
-    </div>
-    <footer class="dialog-footer">
-      <p id="combo-feedback" class="feedback" role="alert"></p>
-      <button id="combo-cancel" type="button">취소</button>
-      <button id="combo-apply" type="button" class="primary">적용</button>
-    </footer>
-  </form>
-</dialog>
 </body>
 </html>

@@ -1,0 +1,2 @@
+# latest.json pins the SHA-256 of these files; git must not rewrite them.
+*.uf2 binary
