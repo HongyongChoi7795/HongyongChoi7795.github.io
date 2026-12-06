@@ -28,6 +28,13 @@ const keyNames = ["L Shift", "A", "S", "D", "C", ",", "L", ";", "'", "R Shift"];
 const keySlots = [1, 2, 3, 4, 4, 6, 6, 7, 8, 9];
 const defaultKey = { enabled: false, act: 1500, down: 200, up: 200, span: 0 };
 const distances = ["act", "down", "up"];
+// Firmware 0.7.8+: top and bottom deadzones (µm) in CFG and SET. Older firmware replies without them.
+const deadzoneFields = ["top", "bottom"];
+const rangeFields = [...distances, ...deadzoneFields];
+const inputIds = { act: "act", down: "down", up: "up", top: "top-deadzone", bottom: "bottom-deadzone" };
+// The firmware requires act >= top + topMargin and top + bottom + deadzoneMargin <= travel.
+const topMargin = 50;
+const deadzoneMargin = 200;
 const ledFields = ["format", "pixels", "brightness"];
 const presetButtons = Array.from(document.querySelectorAll("[data-preset]"));
 const configs = [];
@@ -35,7 +42,10 @@ const drafts = new Map();
 let link;
 let ready = false;
 let busy = false;
+// Primary key: the travel bar, calibration and curve measurement use it. The rapid trigger view edits every key
+// in `selection`, which always contains `selected`.
 let selected = 0;
+let selection = new Set([selected]);
 let telemetry = null;
 let calibration = null;
 let ledSaved = null;
@@ -97,7 +107,14 @@ const keys = keyNames.map((name, index) => {
     meter.setAttribute("aria-hidden", "true");
     button.append(label, detail, meter);
     button.addEventListener("click", () => {
-        selected = index;
+        if (document.body.dataset.view === "calibration") selectOnly(index);
+        else if (!selection.has(index)) {
+            selection.add(index);
+            selected = index;
+        } else if (selection.size > 1) {
+            selection.delete(index);
+            if (selected === index) selected = [...selection].at(-1);
+        }
         renderKeyEditor();
     });
     byId("live").append(button);
@@ -138,6 +155,49 @@ function displayRange(id, text) {
     byId(id).setAttribute("aria-valuetext", text);
 }
 
+function selectOnly(index) {
+    selected = index;
+    selection = new Set([index]);
+}
+
+function selectedKeys() {
+    return [...selection].sort((a, b) => a - b);
+}
+
+function hasDeadzones() {
+    return configs[0]?.top !== undefined;
+}
+
+function editFields() {
+    return hasDeadzones() ? ["enabled", ...rangeFields] : ["enabled", ...distances];
+}
+
+function effectiveKey(index) {
+    return drafts.get(index) || configs[index] || defaultKey;
+}
+
+function sharedValue(list, field) {
+    const value = effectiveKey(list[0])[field];
+    return { value, mixed: list.some((index) => effectiveKey(index)[field] !== value) };
+}
+
+// Firmware range rules for a key's settings; "" when they are accepted.
+function keyProblem(config) {
+    if (config.top === undefined) return "";
+    if (config.top + config.bottom + deadzoneMargin > travelRange) {
+        return `상단과 하단 데드존의 합은 ${millimeters(travelRange - deadzoneMargin)} 이하여야 합니다.`;
+    }
+    if (config.act < config.top + topMargin) return `최초 작동점은 상단 데드존보다 ${millimeters(topMargin)} 이상 깊어야 합니다.`;
+    if (config.act + actuationMargin > travelRange) return `최초 작동점은 ${millimeters(travelRange - actuationMargin)} 이하여야 합니다.`;
+    return "";
+}
+
+function setCommand(index, config) {
+    const values = [Number(config.enabled), config.act, config.down, config.up];
+    if (config.top !== undefined) values.push(config.top, config.bottom);
+    return `SET ${index} ${values.join(" ")}`;
+}
+
 function renderTravel() {
     const amount = telemetry?.positions[selected] || 0;
     const calibrated = Boolean(configs[selected]?.span);
@@ -147,34 +207,75 @@ function renderTravel() {
     const value = readable ? millimeters(amount) : "— mm";
     if (byId("travel-value").textContent !== value) byId("travel-value").textContent = value;
 
+    const config = effectiveKey(selected);
     const marker = byId("act-marker");
     marker.hidden = !readable;
-    if (readable) marker.style.left = `${configs[selected].act * 100 / travelRange}%`;
+    if (readable) marker.style.left = `${config.act * 100 / travelRange}%`;
+    const zones = ready && hasDeadzones();
+    byId("top-zone").hidden = byId("bottom-zone").hidden = !zones;
+    if (zones) {
+        byId("top-zone").style.width = `${Math.min(config.top * 100 / travelRange, 100)}%`;
+        byId("bottom-zone").style.width = `${Math.min(config.bottom * 100 / travelRange, 100)}%`;
+    }
     const note = !ready ? "연결 대기" : telemetry?.rest || telemetry?.bottom ? "측정 중" :
-        !calibrated ? "끝점 보정 후 깊이 표시" : !valid ? "센서 신호 대기" : "보라색 표시 · 최초 작동점";
+        !calibrated ? "끝점 보정 후 깊이 표시" : !valid ? "센서 신호 대기" :
+        zones ? "보라색 표시 · 최초 작동점 · 빗금 · 데드존" : "보라색 표시 · 최초 작동점";
     if (byId("travel-note").textContent !== note) byId("travel-note").textContent = note;
 }
 
 function renderKeyEditor() {
-    const saved = configs[selected];
-    const draft = drafts.get(selected);
-    const config = draft || saved || defaultKey;
+    const list = selectedKeys();
+    const multiple = list.length > 1;
+    const names = (indexes) => indexes.map((index) => keyNames[index]).join(", ");
+    const pending = list.filter((index) => drafts.has(index));
+    const problems = new Map();
+    for (const index of pending) {
+        const problem = keyProblem(drafts.get(index));
+        if (problem) problems.set(problem, [...(problems.get(problem) || []), index]);
+    }
+    const uncalibrated = list.filter((index) => !configs[index]?.span);
     byId("selected-name").textContent = keyNames[selected];
     byId("key-status").textContent = !ready ? "장치를 연결하면 선택한 키의 설정을 읽습니다." :
-        draft ? "아직 적용하지 않은 변경이 있습니다." :
-        saved?.span ? "끝점 보정 완료" : "센서 보정에서 전체 보정을 마치면 래피드 트리거를 켤 수 있습니다.";
-    byId("key-status").dataset.tone = draft ? "pending" : "idle";
-    byId("enabled").checked = config.enabled;
-    for (const id of distances) {
-        byId(id).value = config[id];
-        displayRange(id, millimeters(config[id]));
+        problems.size ? [...problems].map(([problem, indexes]) => `${names(indexes)} · ${problem}`).join(" ") :
+        pending.length ? (multiple ? `선택한 키 중 ${pending.length}개에 적용하지 않은 변경이 있습니다.` : "아직 적용하지 않은 변경이 있습니다.") :
+        !uncalibrated.length ? (multiple ? "선택한 키 모두 끝점 보정 완료" : "끝점 보정 완료") :
+        multiple ? `${names(uncalibrated)} 키는 보정 전이라 래피드 트리거를 켤 수 없습니다. 센서 보정에서 전체 보정을 마치세요.` :
+        "센서 보정에서 전체 보정을 마치면 래피드 트리거를 켤 수 있습니다.";
+    byId("key-status").dataset.tone = problems.size ? "error" : pending.length ? "pending" : "idle";
+    // Uncalibrated keys cannot use rapid trigger, so the switch reflects the calibrated keys.
+    const calibrated = list.filter((index) => configs[index]?.span);
+    const enabled = sharedValue(calibrated.length ? calibrated : list, "enabled");
+    byId("enabled").checked = !enabled.mixed && enabled.value;
+    byId("enabled").indeterminate = enabled.mixed;
+    const deadzones = hasDeadzones();
+    byId("deadzones").hidden = !deadzones;
+    for (const field of deadzones ? rangeFields : distances) {
+        const id = inputIds[field];
+        const { value, mixed } = sharedValue(list, field);
+        const exact = byId(id + "-value");
+        byId(id).value = mixed ? effectiveKey(selected)[field] : value;
+        byId(id).closest(".slider").dataset.mixed = String(mixed);
+        exact.required = !mixed;
+        exact.placeholder = mixed ? "여러 값" : "";
+        if (!mixed) displayRange(id, millimeters(value));
+        else {
+            if (document.activeElement !== exact) exact.value = "";
+            byId(id).setAttribute("aria-valuetext", "여러 값");
+        }
     }
     for (const button of presetButtons) {
         const preset = Number(button.dataset.preset);
-        button.setAttribute("aria-pressed", String(config.down === preset && config.up === preset));
+        button.setAttribute("aria-pressed", String(list.every((index) => effectiveKey(index).down === preset && effectiveKey(index).up === preset)));
     }
+    byId("apply-key").textContent = pending.length > 1 ? `키 설정 적용 · ${pending.length}개` : "키 설정 적용";
+    byId("selection-summary").textContent = list.length === keyNames.length ? "모든 키 선택" :
+        multiple ? `${list.length}개 선택 · ${names(list)}` : `${keyNames[selected]} 선택 · 다른 키를 누르면 함께 설정합니다.`;
+    byId("select-all").disabled = list.length === keyNames.length;
+    byId("select-none").disabled = !multiple;
+    // The calibration view works on one key: only the primary key shows as selected there.
+    const single = document.body.dataset.view === "calibration";
     keys.forEach(({ button, detail }, index) => {
-        button.setAttribute("aria-pressed", String(index === selected));
+        button.setAttribute("aria-pressed", String(single ? index === selected : selection.has(index)));
         button.dataset.draft = String(drafts.has(index));
         detail.textContent = configs[index]?.enabled ? "RT" : "";
     });
@@ -182,15 +283,17 @@ function renderKeyEditor() {
     updateControls();
 }
 
-function editKey() {
-    const saved = configs[selected];
-    if (!saved) return;
-    const draft = {
-        enabled: byId("enabled").checked, act: Number(byId("act").value),
-        down: Number(byId("down").value), up: Number(byId("up").value)
-    };
-    if (["enabled", ...distances].some((field) => draft[field] !== saved[field])) drafts.set(selected, draft);
-    else drafts.delete(selected);
+// Applies the changed fields to every selected key; each key keeps its own values in the other fields.
+function editKeys(changes) {
+    const fields = editFields();
+    for (const index of selection) {
+        const saved = configs[index];
+        if (!saved) continue;
+        const draft = { ...(drafts.get(index) || Object.fromEntries(fields.map((field) => [field, saved[field]]))), ...changes };
+        if (!saved.span) draft.enabled = saved.enabled;
+        if (fields.some((field) => draft[field] !== saved[field])) drafts.set(index, draft);
+        else drafts.delete(index);
+    }
     renderKeyEditor();
 }
 
@@ -209,7 +312,7 @@ function updateControls() {
     byId("switch-controls").disabled = disabled || calibrating;
     const target = switchTarget();
     byId("apply-switch").disabled = !switchProfile || !target || sameSwitch(target, switchProfile);
-    byId("enabled").disabled = !configs[selected]?.span;
+    byId("enabled").disabled = ![...selection].some((index) => configs[index]?.span);
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
     byId("bottom-name").textContent = keyNames[selected];
     const flow = fullCal;
@@ -251,7 +354,8 @@ function updateControls() {
         if (button.dataset.calibrating !== current) button.dataset.calibrating = current;
     });
     const apply = byId("apply-key");
-    apply.disabled = !drafts.has(selected);
+    const pending = [...selection].filter((index) => drafts.has(index));
+    apply.disabled = !pending.length || pending.some((index) => keyProblem(drafts.get(index)));
     byId("apply-led").disabled = !ledSaved || !ledFields.some((id) => byId(id).value !== ledSaved[id]);
     byId("save").disabled = disabled || calibrating;
     connect.disabled = busy || deactivatingForUpdate;
@@ -278,7 +382,8 @@ async function run(action) {
 const errorText = {
     "ERR RELEASE_KEYS": "모든 키를 놓고 보정이 끝난 뒤 다시 저장하세요.",
     "ERR CALIBRATING": "보정이 끝난 뒤 스위치 프리셋을 적용하세요.",
-    "ERR ARG": "값이 허용 범위를 벗어났습니다."
+    "ERR ARG": "값이 허용 범위를 벗어났습니다.",
+    "ERR RANGE_OR_UNCALIBRATED": "허용 범위를 벗어났거나 보정하지 않은 키입니다."
 };
 
 function sameSwitch(a, b) {
@@ -346,7 +451,7 @@ async function switchApplied(current, reply) {
     const limit = switchProfile.travel - actuationMargin;
     for (const [index, draft] of drafts) {
         draft.act = Math.min(draft.act, limit);
-        if (["enabled", ...distances].every((field) => draft[field] === configs[index][field])) drafts.delete(index);
+        if (editFields().every((field) => draft[field] === configs[index][field])) drafts.delete(index);
     }
     indicator("save-status", "자동 저장 대기", "pending");
     renderKeyEditor();
@@ -362,11 +467,14 @@ function checkSwitchFields() {
 
 async function readKey(device, index) {
     const fields = (await device.send(`GET ${index}`)).split(" ");
-    if (fields.length !== 7 || fields[0] !== "CFG" || Number(fields[1]) !== index) {
+    // Firmware 0.7.8+ adds the top and bottom deadzones.
+    if ((fields.length !== 7 && fields.length !== 9) || fields[0] !== "CFG" || Number(fields[1]) !== index) {
         throw new Error(`${keyNames[index]} 키 설정을 읽지 못했습니다.`);
     }
-    const [enabled, act, down, up, span] = fields.slice(2).map(Number);
-    return { enabled: enabled === 1, act, down, up, span };
+    const [enabled, act, down, up, span, top, bottom] = fields.slice(2).map(Number);
+    const config = { enabled: enabled === 1, act, down, up, span };
+    if (fields.length === 9) Object.assign(config, { top, bottom });
+    return config;
 }
 
 function showLed(payload, refreshFields = true) {
@@ -605,32 +713,55 @@ navigator.hid?.addEventListener("disconnect", ({ device }) => {
     if (link?.device === device) void disconnect("장치가 분리됐습니다.").catch((error) => message(error.message, "error"));
 });
 
-for (const id of ["enabled", ...distances]) byId(id).addEventListener("input", editKey);
-for (const id of distances) {
-    const exact = byId(id + "-value");
+byId("enabled").addEventListener("input", ({ target }) => editKeys({ enabled: target.checked }));
+for (const field of rangeFields) {
+    const range = byId(inputIds[field]);
+    const exact = byId(inputIds[field] + "-value");
+    range.addEventListener("input", () => editKeys({ [field]: Number(range.value) }));
     exact.addEventListener("input", () => {
-        if (!exact.validity.valid) return;
-        byId(id).value = Math.round(exact.valueAsNumber * 1000);
-        editKey();
+        if (!exact.validity.valid || Number.isNaN(exact.valueAsNumber)) return;
+        editKeys({ [field]: Math.round(exact.valueAsNumber * 1000) });
     });
 }
 for (const button of presetButtons) button.addEventListener("click", () => {
-    byId("down").value = byId("up").value = button.dataset.preset;
-    editKey();
+    const preset = Number(button.dataset.preset);
+    editKeys({ down: preset, up: preset });
 });
+byId("select-all").addEventListener("click", () => {
+    selection = new Set(keyNames.map((_, index) => index));
+    renderKeyEditor();
+});
+byId("select-none").addEventListener("click", () => {
+    selectOnly(selected);
+    renderKeyEditor();
+});
+// Keycaps show the multi-key selection only in the rapid trigger view.
+new MutationObserver(() => renderKeyEditor()).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
+// One SET per selected key with changes, in order; a failed key keeps its draft and the rest still apply.
 byId("keys").addEventListener("submit", (event) => {
     event.preventDefault();
-    const index = selected;
-    const draft = drafts.get(index);
-    if (!draft) return;
+    const targets = selectedKeys().filter((index) => drafts.has(index)).map((index) => [index, drafts.get(index)]);
+    if (!targets.length || targets.some(([, draft]) => keyProblem(draft))) return;
     void run(async () => {
         const current = link;
-        await current.send(`SET ${index} ${Number(draft.enabled)} ${draft.act} ${draft.down} ${draft.up}`);
-        if (link !== current) return;
-        configs[index] = { ...configs[index], ...draft };
-        drafts.delete(index);
-        indicator("save-status", "자동 저장 대기", "pending");
-        message(`${keyNames[index]} 키에 적용했습니다. 키를 놓으면 자동으로 저장합니다.`, "ok");
+        const applied = [];
+        const failed = [];
+        for (const [index, draft] of targets) {
+            try { await current.send(setCommand(index, draft)); }
+            catch (error) {
+                if (link !== current) return;
+                failed.push(`${keyNames[index]} (${errorText[error.message] || error.message})`);
+                continue;
+            }
+            if (link !== current) return;
+            configs[index] = { ...configs[index], ...draft };
+            drafts.delete(index);
+            applied.push(keyNames[index]);
+        }
+        if (applied.length) indicator("save-status", "자동 저장 대기", "pending");
+        const done = applied.length === 1 ? `${applied[0]} 키에 적용했습니다.` : `${applied.length}개 키에 적용했습니다.`;
+        if (failed.length) message(`${applied.length ? done + " " : ""}적용 실패 · ${failed.join(", ")}`, "error");
+        else message(`${done} 키를 놓으면 자동으로 저장합니다.`, "ok");
         renderKeyEditor();
     });
 });
@@ -851,7 +982,7 @@ async function fullSteps(flow) {
             continue;
         }
         flow.key = index;
-        selected = index;
+        selectOnly(index);
         renderKeyEditor();
         for (;;) {
             const result = await fullBottom(flow, index);

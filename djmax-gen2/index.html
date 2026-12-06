@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
-  <script defer src="app.js?v=12"></script>
+  <script defer src="app.js?v=13"></script>
   <script defer src="firmware-update.js?v=6"></script>
   <script defer src="views.js?v=1"></script>
 </head>
@@ -50,6 +50,13 @@
         <div class="hand-labels" aria-hidden="true"><span>왼손</span><span>오른손</span></div>
         <div id="live" class="key-grid" role="group" aria-label="키 선택"></div>
       </div>
+      <div class="selection-bar" data-for="keys">
+        <p id="selection-summary">L Shift 선택 · 다른 키를 누르면 함께 설정합니다.</p>
+        <div class="selection-actions">
+          <button id="select-all" type="button">모두 선택</button>
+          <button id="select-none" type="button" disabled>선택 해제</button>
+        </div>
+      </div>
       <div class="travel">
         <div class="travel-heading">
           <div><strong id="selected-name">L Shift</strong></div>
@@ -57,6 +64,8 @@
         </div>
         <div class="travel-track">
           <progress id="selected-travel" max="3500" value="0" aria-label="선택한 키의 입력 깊이"></progress>
+          <span id="top-zone" class="dead-zone top" hidden aria-hidden="true"></span>
+          <span id="bottom-zone" class="dead-zone bottom" hidden aria-hidden="true"></span>
           <span id="act-marker" class="act-marker" hidden aria-hidden="true"></span>
         </div>
         <div class="travel-labels"><span>0 mm</span><span id="travel-note">연결 대기</span><span id="travel-max">3.50 mm</span></div>
@@ -90,6 +99,17 @@
           <button type="button" data-preset="100" aria-pressed="false">민감 <small>0.1</small></button>
           <button type="button" data-preset="200" aria-pressed="true">균형 <small>0.2</small></button>
           <button type="button" data-preset="300" aria-pressed="false">안정 <small>0.3</small></button>
+        </div>
+        <div id="deadzones" class="sliders deadzones" hidden>
+          <div class="slider">
+            <div><label for="top-deadzone">상단 데드존</label><span class="number-field"><input id="top-deadzone-value" type="number" aria-label="상단 데드존 값 (mm)" min="0.05" max="1.5" step="0.01" value="0.10" required><span aria-hidden="true">mm</span></span></div>
+            <input id="top-deadzone" type="range" min="50" max="1500" step="10" value="100">
+          </div>
+          <div class="slider">
+            <div><label for="bottom-deadzone">하단 데드존</label><span class="number-field"><input id="bottom-deadzone-value" type="number" aria-label="하단 데드존 값 (mm)" min="0" max="1" step="0.01" value="0.00" required><span aria-hidden="true">mm</span></span></div>
+            <input id="bottom-deadzone" type="range" min="0" max="1000" step="10" value="0">
+          </div>
+          <p class="deadzone-note">상단 데드존 안에서는 항상 놓은 것으로, 하단 데드존 안에서는 끝까지 누른 것으로 처리해 바닥의 작은 반동으로 해제되지 않습니다.</p>
         </div>
         <button id="apply-key" class="primary panel-action" type="submit" disabled>키 설정 적용</button>
       </fieldset>
@@ -190,7 +210,7 @@
         <button id="firmware-cancel" type="button" hidden>취소</button>
       </div>
       <div class="downloads">
-        <a href="firmware/DJMAX_GEN2_Teensy_v0.7.7_Companion.dmgfw" download>업데이트 패키지 0.7.7 (.dmgfw)</a>
+        <a href="firmware/DJMAX_GEN2_Teensy_v0.7.8_Companion.dmgfw" download>업데이트 패키지 0.7.8 (.dmgfw)</a>
         <a href="firmware/DJMAX_GEN2_v0.7.0.dmgfw" download>기존 0.7.0 패키지 다운로드</a>
       </div>
     </section>
