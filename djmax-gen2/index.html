@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DJMAX GEN2 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=8">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js"></script>
-  <script defer src="app.js?v=8"></script>
+  <script defer src="app.js?v=10"></script>
   <script defer src="firmware-update.js?v=3"></script>
   <script defer src="views.js?v=1"></script>
 </head>
@@ -59,7 +59,7 @@
           <progress id="selected-travel" max="3500" value="0" aria-label="선택한 키의 입력 깊이"></progress>
           <span id="act-marker" class="act-marker" hidden aria-hidden="true"></span>
         </div>
-        <div class="travel-labels"><span>0 mm</span><span id="travel-note">연결 대기</span><span>3.5 mm</span></div>
+        <div class="travel-labels"><span>0 mm</span><span id="travel-note">연결 대기</span><span id="travel-max">3.50 mm</span></div>
       </div>
     </section>
 
@@ -97,17 +97,47 @@
 
     <section class="panel" data-for="calibration" aria-labelledby="calibration-heading">
       <h3 id="calibration-heading" class="visually-hidden">센서 보정</h3>
-      <p id="calibration-status" role="status">모든 키를 놓은 위치부터 측정하세요.</p>
-      <fieldset id="calibration-controls" class="calibration-buttons" disabled>
-        <button id="rest" type="button"><span aria-hidden="true">1</span> 놓은 위치 측정</button>
-        <button id="bottom" type="button"><span aria-hidden="true">2</span> 선택 키 끝점 측정</button>
-      </fieldset>
+      <p id="calibration-status" role="status">모든 키에서 손을 떼고 전체 보정을 시작하세요.</p>
+      <div id="full-progress-row" class="full-progress" hidden>
+        <progress id="full-progress" max="10" value="0" aria-label="전체 보정 진행"></progress>
+        <output id="full-count" for="full-progress">준비</output>
+      </div>
+      <div class="full-actions">
+        <button id="full-start" type="button" class="primary" disabled>전체 보정</button>
+        <button id="full-retry" type="button" class="primary" hidden>다시 시도</button>
+        <button id="full-skip" type="button" hidden>건너뛰기</button>
+        <button id="full-cancel" type="button" hidden>취소</button>
+      </div>
+      <ul id="full-results" class="full-results" aria-label="전체 보정 결과" hidden></ul>
       <ol class="guide">
-        <li>모든 키에서 손을 떼고 <b>놓은 위치 측정</b>을 누릅니다.</li>
-        <li>왼쪽에서 키를 고르고, 그 키를 끝까지 누른 채 <b>선택 키 끝점 측정</b>을 누릅니다.</li>
-        <li>다른 키도 같은 방법으로 측정한 뒤 <b>지금 저장</b>을 누릅니다.</li>
+        <li>모든 키에서 손을 떼고 <b>전체 보정</b>을 누릅니다. 놓은 위치를 먼저 측정합니다.</li>
+        <li>화면에 표시된 키를 끝까지 누른 채 측정이 끝날 때까지 유지합니다. 10개 키를 차례로 진행합니다.</li>
+        <li>결과를 확인합니다. 보정 값은 장치에 자동으로 저장됩니다.</li>
       </ol>
+      <details class="manual">
+        <summary>개별 보정</summary>
+        <p>키 하나만 다시 측정할 때 사용합니다. 왼쪽에서 키를 고르고, 그 키를 끝까지 누른 채 <b>이 키만 보정</b>을 누르세요.</p>
+        <fieldset id="calibration-controls" class="calibration-buttons" disabled>
+          <button id="rest" type="button"><span aria-hidden="true">1</span> 놓은 위치 측정</button>
+          <button id="bottom" type="button"><span aria-hidden="true">2</span> 이 키만 보정 · <b id="bottom-name">L Shift</b></button>
+        </fieldset>
+      </details>
     </section>
+
+    <form id="switch" class="panel" data-for="calibration" aria-labelledby="switch-heading" hidden>
+      <h3 id="switch-heading">스위치 프리셋</h3>
+      <p id="switch-status" role="status">현재 스위치 설정을 읽는 중입니다.</p>
+      <fieldset id="switch-controls" disabled>
+        <label class="switch-select" for="switch-preset">스위치 <select id="switch-preset"></select></label>
+        <div id="switch-custom" class="switch-custom" hidden>
+          <label for="switch-travel">이동 거리 <span class="number-field"><input id="switch-travel" type="number" min="1" max="4.5" step="0.001" value="3.50" required><span aria-hidden="true">mm</span></span></label>
+          <label for="switch-rest">초기 자속 <span class="number-field"><input id="switch-rest" type="number" min="1" max="4999" step="1" value="120" required><span aria-hidden="true">G</span></span></label>
+          <label for="switch-bottom">바닥 자속 <span class="number-field"><input id="switch-bottom" type="number" min="2" max="5000" step="1" value="700" required><span aria-hidden="true">G</span></span></label>
+        </div>
+        <p class="switch-note">스위치 프리셋을 바꾼 뒤에는 <b>전체 보정</b>을 다시 하는 것을 권장합니다. 최초 작동점은 이동 거리보다 0.2 mm 얕게 제한됩니다.</p>
+        <button id="apply-switch" class="primary panel-action" type="submit" disabled>스위치 프리셋 적용</button>
+      </fieldset>
+    </form>
 
     <div class="single" data-for="led">
       <form id="led" class="panel" hidden>
