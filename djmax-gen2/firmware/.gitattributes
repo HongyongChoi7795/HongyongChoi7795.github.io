@@ -1,0 +1,3 @@
+# latest.json pins SHA-256 of these files; git must not rewrite line endings.
+*.hex -text
+*.dmgfw binary
