@@ -5,6 +5,7 @@ const add = document.getElementById("add-device");
 const configurators = Array.from(document.querySelectorAll("#configurators [data-vendor]"), (entry) => ({
     name: entry.textContent.trim(),
     url: entry.href,
+    image: entry.dataset.image && new URL(entry.dataset.image, document.baseURI).href,
     filter: {
         vendorId: Number.parseInt(entry.dataset.vendor, 16),
         productId: Number.parseInt(entry.dataset.product, 16),
@@ -49,11 +50,20 @@ async function refresh(emptyMessage = "표시할 장치가 없습니다. 처음 
             const supported = match(device);
             if (!supported) continue;
             const row = document.createElement("li");
-            const name = document.createElement("div");
+            if (supported.image) {
+                const image = document.createElement("img");
+                image.src = supported.image;
+                image.alt = "";
+                row.append(image);
+            }
             const title = document.createElement("strong");
             title.textContent = supported.name;
-            name.append(title);
-            row.append(name);
+            row.append(title);
+            if (device.productName && device.productName !== supported.name) {
+                const product = document.createElement("small");
+                product.textContent = device.productName;
+                row.append(product);
+            }
             if (supported.url) {
                 const open = document.createElement("a");
                 const url = new URL(supported.url);
@@ -74,6 +84,8 @@ async function refresh(emptyMessage = "표시할 장치가 없습니다. 처음 
         if (rowsHtml.length !== renderedRows.length || rowsHtml.some((row, index) => row !== renderedRows[index])) {
             list.replaceChildren(...rows);
             renderedRows = rowsHtml;
+            list.scrollLeft = 0;
+            updateActive();
         }
         const message = rows.length ? `${rows.length}개 장치가 연결되어 있습니다.` : emptyMessage;
         if (status.textContent !== message) status.textContent = message;
@@ -81,6 +93,40 @@ async function refresh(emptyMessage = "표시할 장치가 없습니다. 처음 
         if (request === revision) status.textContent = "장치를 확인하지 못했습니다. 장치 추가를 다시 눌러보세요.";
     }
 }
+
+function updateActive() {
+    const center = list.getBoundingClientRect().left + list.clientWidth / 2;
+    let active = null;
+    let best = Infinity;
+    for (const row of list.children) {
+        const box = row.getBoundingClientRect();
+        const distance = Math.abs(box.left + box.width / 2 - center);
+        if (distance < best) [active, best] = [row, distance];
+    }
+    for (const row of list.children) row.classList.toggle("active", row === active);
+}
+
+let activeFrame = 0;
+list.addEventListener("scroll", () => {
+    cancelAnimationFrame(activeFrame);
+    activeFrame = requestAnimationFrame(updateActive);
+}, { passive: true });
+window.addEventListener("resize", updateActive);
+list.addEventListener("click", (event) => {
+    const row = event.target.closest("li");
+    if (row && !row.classList.contains("active")) row.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+});
+let wheelLock = 0;
+list.addEventListener("wheel", (event) => {
+    const delta = Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    const rows = Array.from(list.children);
+    const target = rows[rows.findIndex((row) => row.classList.contains("active")) + Math.sign(delta)];
+    if (!target) return;
+    event.preventDefault();
+    if (event.timeStamp < wheelLock) return;
+    wheelLock = event.timeStamp + 450;
+    target.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+}, { passive: false });
 
 function refreshWhenVisible() {
     if (document.hidden || (add.disabled && hid)) return;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>컨트롤러 웹 설정기</title>
   <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");</script>
-  <script defer src="devices.js?v=5"></script>
+  <script defer src="devices.js?v=6"></script>
   <style>
     :root { color-scheme: dark; --fg: #f5f5f7; color: var(--fg); --accent: #2997ff; }
     :root[data-theme="light"] {
@@ -39,11 +39,22 @@
     button:disabled { opacity: .4; cursor: default; }
 
     .panel { padding: 1.5rem; }
-    #device-status { margin-top: .35rem; font-size: .95rem; }
-    #devices li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .95rem 0; border-top: 1px solid var(--line); }
-    #devices li:first-child { margin-top: 1rem; }
-    #devices li strong { font-weight: 600; }
-    #devices li strong::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .65rem; border-radius: 50%; background: #30d158; vertical-align: middle; }
+    #connected { text-align: center; }
+    #device-status { font-size: .95rem; }
+    #devices { display: flex; gap: 1.25rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(50% - 50vw); padding: 1.5rem calc(50vw - 11rem) 1rem; }
+    body { overflow-x: clip; }
+    #devices::-webkit-scrollbar { display: none; }
+    #devices:empty { display: none; }
+    #devices li { flex: 0 0 22rem; max-width: 80vw; scroll-snap-align: center; display: grid; justify-items: center; gap: .5rem; padding: 1.75rem 1.5rem 1.5rem; border-radius: 1.75rem; background: var(--surface); cursor: pointer; opacity: .45; transform: scale(.86); transition: transform .35s ease, opacity .35s ease; }
+    #devices li.active { opacity: 1; transform: none; cursor: default; }
+    #devices img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; margin-bottom: .5rem; }
+    #devices strong { font-size: 1.3rem; font-weight: 700; letter-spacing: -.02em; }
+    #devices strong::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .55rem; border-radius: 50%; background: #30d158; vertical-align: middle; }
+    #devices small { color: var(--muted); }
+    #devices a { margin-top: .75rem; padding: .55rem 1.3rem; border-radius: 980px; background: var(--accent); color: #fff; font-weight: 500; }
+    #devices a:hover { text-decoration: none; opacity: .85; }
+    #devices li:not(.active) a { pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) { #devices li { transition: none; } }
 
     .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; counter-reset: step; }
     .steps li { counter-increment: step; }
@@ -85,8 +96,8 @@
     <button id="add-device" class="primary" type="button" disabled>장치 추가</button>
   </header>
 
-  <section class="panel" aria-labelledby="connected-heading">
-    <h2 id="connected-heading">연결된 장치</h2>
+  <section id="connected" aria-labelledby="connected-heading">
+    <h2 id="connected-heading" class="section-title">연결된 장치</h2>
     <p id="device-status" role="status">브라우저에서 허용한 장치를 확인하고 있습니다.</p>
     <ul id="devices"></ul>
   </section>
@@ -102,8 +113,8 @@
   <ul id="catalog"></ul>
 
   <div id="configurators" hidden>
-    <a href="./djmax-gen2/" data-vendor="cafe" data-product="4031" data-usage-page="ffab" data-usage="0200" data-color="#c9bbff" data-description="8키 아날로그 리듬게임 컨트롤러">DJMAX Con Gen2</a>
-    <a href="./fightingpad/" data-vendor="cafe" data-product="4094" data-usage-page="ff60" data-usage="0061" data-color="#7fe0cf" data-description="Pico 2 GPIO 격투게임 버튼 패드">Fighting Pad (Pico 2 GPIO)</a>
+    <a href="./djmax-gen2/" data-vendor="cafe" data-product="4031" data-usage-page="ffab" data-usage="0200" data-image="./images/djmax-gen2.svg" data-color="#c9bbff" data-description="8키 아날로그 리듬게임 컨트롤러">DJMAX Con Gen2</a>
+    <a href="./fightingpad/" data-vendor="cafe" data-product="4094" data-usage-page="ff60" data-usage="0061" data-image="./images/fightingpad.svg" data-color="#7fe0cf" data-description="Pico 2 GPIO 격투게임 버튼 패드">Fighting Pad (Pico 2 GPIO)</a>
   </div>
 </main>
 </body>
