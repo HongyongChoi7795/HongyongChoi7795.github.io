@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>컨트롤러 웹 설정기</title>
   <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");</script>
-  <script defer src="devices.js?v=6"></script>
+  <script defer src="devices.js?v=7"></script>
   <style>
-    :root { color-scheme: dark; --fg: #f5f5f7; color: var(--fg); --accent: #2997ff; }
+    :root { color-scheme: dark; --fg: #f5f5f7; color: var(--fg); --accent: #2997ff; --hover-line: rgb(255 255 255 / .28); }
     :root[data-theme="light"] {
       color-scheme: light; --fg: #1d1d1f; --accent: #0071e3; background: #f5f5f7;
-      --surface: #fff; --control: #e8e8ed; --line: rgb(0 0 0 / .08); --muted: #6e6e73;
+      --surface: #fff; --control: #e8e8ed; --line: rgb(0 0 0 / .08); --muted: #6e6e73; --hover-line: rgb(0 0 0 / .22);
     }
     :root[data-theme="light"] body { background: #f5f5f7; }
     :root[data-theme="light"] #catalog a { --card: var(--accent) !important; }
@@ -45,15 +45,14 @@
     body { overflow-x: clip; }
     #devices::-webkit-scrollbar { display: none; }
     #devices:empty { display: none; }
-    #devices li { flex: 0 0 22rem; max-width: 80vw; scroll-snap-align: center; display: grid; justify-items: center; gap: .5rem; padding: 1.75rem 1.5rem 1.5rem; border-radius: 1.75rem; background: var(--surface); cursor: pointer; opacity: .45; transform: scale(.86); transition: transform .35s ease, opacity .35s ease; }
-    #devices li.active { opacity: 1; transform: none; cursor: default; }
+    #devices li { flex: 0 0 22rem; max-width: 80vw; scroll-snap-align: center; display: grid; cursor: pointer; opacity: .45; transform: scale(.86); transition: transform .35s ease, opacity .35s ease; }
+    #devices li.active { opacity: 1; transform: none; }
+    #devices li > * { display: grid; justify-items: center; align-content: start; gap: .5rem; padding: 1.75rem 1.5rem 2rem; border-radius: 1.75rem; background: var(--surface); color: inherit; transition: box-shadow .2s ease; }
+    #devices li.active > a:hover { box-shadow: inset 0 0 0 4px var(--hover-line); text-decoration: none; }
     #devices img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; margin-bottom: .5rem; }
     #devices strong { font-size: 1.3rem; font-weight: 700; letter-spacing: -.02em; }
     #devices strong::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .55rem; border-radius: 50%; background: #30d158; vertical-align: middle; }
     #devices small { color: var(--muted); }
-    #devices a { margin-top: .75rem; padding: .55rem 1.3rem; border-radius: 980px; background: var(--accent); color: #fff; font-weight: 500; }
-    #devices a:hover { text-decoration: none; opacity: .85; }
-    #devices li:not(.active) a { pointer-events: none; }
     @media (prefers-reduced-motion: reduce) { #devices li { transition: none; } }
 
     .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; counter-reset: step; }

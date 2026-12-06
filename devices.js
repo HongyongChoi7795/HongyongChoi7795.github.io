@@ -50,22 +50,8 @@ async function refresh(emptyMessage = "표시할 장치가 없습니다. 처음 
             const supported = match(device);
             if (!supported) continue;
             const row = document.createElement("li");
-            if (supported.image) {
-                const image = document.createElement("img");
-                image.src = supported.image;
-                image.alt = "";
-                row.append(image);
-            }
-            const title = document.createElement("strong");
-            title.textContent = supported.name;
-            row.append(title);
-            if (device.productName && device.productName !== supported.name) {
-                const product = document.createElement("small");
-                product.textContent = device.productName;
-                row.append(product);
-            }
+            const card = document.createElement(supported.url ? "a" : "div");
             if (supported.url) {
-                const open = document.createElement("a");
                 const url = new URL(supported.url);
                 const product = device.productName || "";
                 const group = JSON.stringify([url.pathname, product]);
@@ -73,11 +59,24 @@ async function refresh(emptyMessage = "표시할 장치가 없습니다. 처음 
                 occurrences.set(group, index + 1);
                 url.searchParams.set("device", product);
                 url.searchParams.set("slot", index);
-                open.href = url.href;
-                open.textContent = "설정기 열기";
-                open.setAttribute("aria-label", supported.name + " 열기");
-                row.append(open);
+                card.href = url.href;
+                card.setAttribute("aria-label", supported.name + " 설정기 열기");
             }
+            if (supported.image) {
+                const image = document.createElement("img");
+                image.src = supported.image;
+                image.alt = "";
+                card.append(image);
+            }
+            const title = document.createElement("strong");
+            title.textContent = supported.name;
+            card.append(title);
+            if (device.productName && device.productName !== supported.name) {
+                const product = document.createElement("small");
+                product.textContent = device.productName;
+                card.append(product);
+            }
+            row.append(card);
             rows.push(row);
         }
         const rowsHtml = rows.map((row) => row.outerHTML);
@@ -114,7 +113,9 @@ list.addEventListener("scroll", () => {
 window.addEventListener("resize", updateActive);
 list.addEventListener("click", (event) => {
     const row = event.target.closest("li");
-    if (row && !row.classList.contains("active")) row.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    if (!row || row.classList.contains("active")) return;
+    event.preventDefault();
+    row.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
 });
 let wheelLock = 0;
 list.addEventListener("wheel", (event) => {
