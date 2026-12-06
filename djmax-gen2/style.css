@@ -141,6 +141,36 @@ output { color: var(--accent); font: 700 .88rem ui-monospace, monospace; white-s
 .switch-note { margin-top: 1rem; font-size: .82rem; }
 .switch-note b { color: var(--fg); font-weight: 600; }
 
+/* Curve measurement */
+.probe { display: grid; gap: .7rem; margin-top: 1.3rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font-size: .86rem; }
+.probe h4 { margin: 0; font-size: 1rem; font-weight: 600; }
+.probe p { font-size: .84rem; }
+.probe-key b { color: var(--fg); font-weight: 600; }
+.probe-depths { display: grid; gap: .4rem; }
+.probe-depths input {
+  min-width: 0; padding: .55rem .7rem; border: 0; border-radius: .6rem;
+  background: var(--control); color: var(--accent); font: 700 .86rem ui-monospace, monospace;
+}
+.probe-depths input:disabled { opacity: .45; }
+.probe .full-actions { margin-top: 0; }
+.probe-table { width: 100%; border-collapse: collapse; font: .8rem ui-monospace, monospace; }
+.probe-table th { color: var(--muted); font: 600 .76rem system-ui, sans-serif; }
+.probe-table th, .probe-table td { padding: .32rem .45rem; text-align: right; border-bottom: 1px solid var(--line); }
+.probe-table th:first-child, .probe-table td:first-child { text-align: left; }
+.probe-chart { display: block; width: 100%; height: auto; color: var(--muted); }
+.probe-chart .grid { stroke: var(--line); stroke-width: 1; }
+.probe-chart text { fill: currentColor; font: 10px ui-monospace, monospace; }
+.probe-chart polyline { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.probe-chart .previous { stroke: var(--muted); stroke-dasharray: 4 4; }
+.probe-chart .measured { stroke: var(--accent); }
+.probe-chart .point { fill: var(--green); }
+.probe-legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-top: .4rem; }
+.probe-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.probe-legend span::before { content: ""; width: 1rem; border-top: 2px solid var(--accent); }
+.probe-legend .previous::before { border-top: 2px dashed var(--muted); }
+.probe-legend .point::before { width: .5rem; height: .5rem; border: 0; border-radius: 50%; background: var(--green); }
+.probe-advice { margin-top: .5rem; color: var(--fg); font-weight: 600; }
+
 /* LED */
 .selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin: 1rem 0; }
 .selects select { display: block; width: 100%; margin-top: .4rem; }

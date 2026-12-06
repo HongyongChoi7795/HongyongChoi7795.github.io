@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
-  <script defer src="app.js?v=11"></script>
+  <script defer src="app.js?v=12"></script>
   <script defer src="firmware-update.js?v=5"></script>
   <script defer src="views.js?v=1"></script>
 </head>
@@ -111,12 +111,12 @@
       <ul id="full-results" class="full-results" aria-label="전체 보정 결과" hidden></ul>
       <ol class="guide">
         <li>모든 키에서 손을 떼고 <b>전체 보정</b>을 누릅니다. 놓은 위치를 먼저 측정합니다.</li>
-        <li>화면에 표시된 키를 끝까지 누른 채 측정이 끝날 때까지 유지합니다. 10개 키를 차례로 진행합니다.</li>
+        <li>화면에 표시된 키를 끝까지 누른 채 유지합니다. 누른 상태가 확인되면 바로 측정합니다. 10개 키를 차례로 진행합니다.</li>
         <li>결과를 확인합니다. 보정 값은 장치에 자동으로 저장됩니다.</li>
       </ol>
       <details class="manual">
         <summary>개별 보정</summary>
-        <p>키 하나만 다시 측정할 때 사용합니다. 왼쪽에서 키를 고르고, 그 키를 끝까지 누른 채 <b>이 키만 보정</b>을 누르세요.</p>
+        <p>키 하나만 다시 측정할 때 사용합니다. 왼쪽에서 키를 고르고 <b>이 키만 보정</b>을 누른 뒤, 안내에 따라 그 키를 끝까지 눌러 유지하세요.</p>
         <fieldset id="calibration-controls" class="calibration-buttons" disabled>
           <button id="rest" type="button"><span aria-hidden="true">1</span> 놓은 위치 측정</button>
           <button id="bottom" type="button"><span aria-hidden="true">2</span> 이 키만 보정 · <b id="bottom-name">L Shift</b></button>
@@ -137,6 +137,31 @@
         <p class="switch-note">스위치 프리셋을 바꾼 뒤에는 <b>전체 보정</b>을 다시 하는 것을 권장합니다. 최초 작동점은 이동 거리보다 0.2 mm 얕게 제한됩니다.</p>
         <button id="apply-switch" class="primary panel-action" type="submit" disabled>스위치 프리셋 적용</button>
       </fieldset>
+      <section id="probe" class="probe" aria-labelledby="probe-heading" hidden>
+        <h4 id="probe-heading">곡선 직접 측정</h4>
+        <p>두께 게이지를 끼운 채 키를 끝까지 눌러 깊이마다 센서 값을 재고, 이 스위치에 맞는 곡선을 만듭니다. 왼쪽에서 보정을 마친 키를 고르세요.</p>
+        <p class="probe-key">측정할 키 · <b id="probe-name">L Shift</b></p>
+        <label class="probe-depths" for="probe-depths">게이지 깊이 (mm, 쉼표로 구분)
+          <input id="probe-depths" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="0.5, 1.0, 1.5, 2.0, 2.5, 3.0">
+        </label>
+        <p id="probe-status" role="status">보정을 마친 키와 두께 게이지로 실제 스위치의 곡선을 측정합니다.</p>
+        <div class="full-actions">
+          <button id="probe-start" type="button" class="primary" disabled>측정 시작</button>
+          <button id="probe-retry" type="button" class="primary" hidden>다시 측정</button>
+          <button id="probe-skip" type="button" hidden>건너뛰기</button>
+          <button id="probe-apply" type="button" class="primary" hidden>측정 곡선 적용</button>
+          <button id="probe-cancel" type="button" hidden>취소</button>
+        </div>
+        <table id="probe-results" class="probe-table" hidden>
+          <thead><tr><th scope="col">깊이</th><th scope="col">측정 비율</th><th scope="col">노이즈</th></tr></thead>
+          <tbody id="probe-rows"></tbody>
+        </table>
+        <div id="probe-review" hidden>
+          <svg id="probe-chart" class="probe-chart" role="img" aria-label="측정 지점과 곡선 · 가로 깊이, 세로 센서 비율"></svg>
+          <p class="probe-legend"><span class="previous">기존 곡선</span><span class="measured">측정 곡선</span><span class="point">측정 지점</span></p>
+          <p id="probe-advice" class="probe-advice"></p>
+        </div>
+      </section>
     </form>
 
     <div class="single" data-for="led">
@@ -165,7 +190,7 @@
         <button id="firmware-cancel" type="button" hidden>취소</button>
       </div>
       <div class="downloads">
-        <a href="firmware/DJMAX_GEN2_Teensy_v0.7.6_Companion.dmgfw" download>업데이트 패키지 0.7.6 (.dmgfw)</a>
+        <a href="firmware/DJMAX_GEN2_Teensy_v0.7.7_Companion.dmgfw" download>업데이트 패키지 0.7.7 (.dmgfw)</a>
         <a href="firmware/DJMAX_GEN2_v0.7.0.dmgfw" download>기존 0.7.0 패키지 다운로드</a>
       </div>
     </section>

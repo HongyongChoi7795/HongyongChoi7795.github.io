@@ -45,13 +45,26 @@ let deactivatingForUpdate = false;
 let picoConnected = null;
 let picoMonitor;
 let fullCal = null;
+let probeFlow = null;
+let holdTracker = null;
+// Raw sensor value of each key at rest, taken when REST ends and refined while a hold wait sees the key released.
+const restRaws = [];
 const fullStart = byId("full-start");
 const fullRetry = byId("full-retry");
 const fullSkip = byId("full-skip");
 const fullCancel = byId("full-cancel");
 const restTimeout = 6000;
 const bottomTimeout = 6000;
-const holdCountdown = 3;
+const probeTimeout = 4000;
+// A key counts as held once its raw is at least the threshold away from rest and the last holdWindow ms of
+// samples stay within holdNoise counts without still growing. Measurements are sent only then.
+const holdWindow = 300;
+const holdNoise = 40;
+const holdGrowth = 10;
+const bottomThreshold = 200;
+const probeThreshold = 60;
+const pressTimeout = 15000;
+const probePressTimeout = 30000;
 // Switch presets offered in the select; adding a switch is one entry. exponent 0 = linear model.
 const switchPresets = [
     { name: "기본 (선형, 3.5 mm)", travel: 3500, rest: 0, bottom: 0, exponent: 0 },
@@ -59,8 +72,14 @@ const switchPresets = [
 ];
 const customExponent = 30;
 const actuationMargin = 200;
+// exponent 255 in the SWITCH reply: the measured 17-point table (depth at fraction k/16) is active.
+const measuredExponent = 255;
+const curvePoints = 17;
+const fullFraction = 65536;
 let switchProfile = null;
 let travelRange = 3500;
+// CURVE read-back { travel, values }; null when the firmware cannot measure curves (before 0.7.7).
+let curveTable = null;
 
 const keys = keyNames.map((name, index) => {
     const button = document.createElement("button");
@@ -206,11 +225,29 @@ function updateControls() {
     }
     byId("full-progress-row").hidden = !flow;
     if (flow) {
+        byId("full-progress").max = flow.keys.length;
         byId("full-progress").value = flow.results.size;
-        byId("full-count").textContent = flow.key === null ? "놓은 위치" : `${flow.key + 1}/${keyNames.length}`;
+        byId("full-count").textContent = flow.key === null ? "놓은 위치" : `${flow.keys.indexOf(flow.key) + 1}/${flow.keys.length}`;
     }
+    const probe = probeFlow;
+    const probing = probe?.running === true;
+    byId("probe").hidden = !ready || !curveTable;
+    byId("probe-name").textContent = keyNames[probing ? probe.index : selected];
+    byId("probe-depths").disabled = disabled || calibrating;
+    byId("probe-start").hidden = Boolean(probe);
+    byId("probe-start").disabled = disabled || calibrating;
+    const probeChoice = probe?.wait?.kind === "choice" ? probe.choice : null;
+    byId("probe-retry").hidden = byId("probe-skip").hidden = !probeChoice;
+    if (probeChoice) {
+        byId("probe-retry").textContent = probeChoice.retry;
+        byId("probe-skip").textContent = probeChoice.skip;
+    }
+    byId("probe-apply").hidden = !probe?.table;
+    byId("probe-apply").disabled = disabled || calibrating;
+    byId("probe-cancel").hidden = !probe;
+    byId("probe-cancel").disabled = busy;
     keys.forEach(({ button }, index) => {
-        const current = String(flow?.key === index);
+        const current = String(flow?.key === index || (probing && probe.index === index));
         if (button.dataset.calibrating !== current) button.dataset.calibrating = current;
     });
     const apply = byId("apply-key");
@@ -250,6 +287,7 @@ function sameSwitch(a, b) {
 
 function switchTarget() {
     const choice = byId("switch-preset").value;
+    if (choice === "measured") return switchProfile?.exponent === measuredExponent ? switchProfile : null;
     if (choice !== "custom") return switchPresets[Number(choice)] || null;
     const [travel, rest, bottom] = ["switch-travel", "switch-rest", "switch-bottom"].map(byId);
     if (![travel, rest, bottom].every((field) => field.validity.valid)) return null;
@@ -271,18 +309,48 @@ function showSwitch(reply) {
     if (fields.length !== 5 || fields[0] !== "SWITCH") throw new Error("스위치 설정 응답을 읽지 못했습니다.");
     const [travel, rest, bottom, exponent] = fields.slice(1).map(Number);
     switchProfile = { travel, rest, bottom, exponent };
+    const measured = exponent === measuredExponent;
+    const measuredName = `측정 곡선 · ${millimeters(travel)}`;
+    measuredOption.hidden = measuredOption.disabled = !measured;
+    measuredOption.textContent = measured ? measuredName : "측정 곡선";
     const preset = switchPresets.findIndex((entry) => sameSwitch(entry, switchProfile));
-    byId("switch-preset").value = preset < 0 ? "custom" : String(preset);
+    byId("switch-preset").value = measured ? "measured" : preset < 0 ? "custom" : String(preset);
     byId("switch-travel").value = (travel / 1000).toFixed(travel % 10 ? 3 : 2);
-    if (exponent) {
+    if (exponent && !measured) {
         byId("switch-rest").value = rest;
         byId("switch-bottom").value = bottom;
     }
     checkSwitchFields();
     const model = exponent ? `${rest}→${bottom} G` : "선형";
-    byId("switch-status").textContent = preset < 0 ? `현재: 직접 입력 · ${millimeters(travel)} · ${model}` :
-        `현재: ${switchPresets[preset].name}`;
+    byId("switch-status").textContent = measured ? `현재: ${measuredName}` :
+        preset < 0 ? `현재: 직접 입력 · ${millimeters(travel)} · ${model}` : `현재: ${switchPresets[preset].name}`;
     setTravel(travel);
+}
+
+function parseCurve(reply) {
+    const fields = reply.split(" ");
+    const values = fields.slice(1).map(Number);
+    if (fields[0] !== "CURVE" || values.length !== curvePoints + 1 || !values.every(Number.isInteger)) {
+        throw new Error("곡선 설정 응답을 읽지 못했습니다.");
+    }
+    return { travel: values[0], values: values.slice(1) };
+}
+
+// SWITCH and CURVE APPLY reply with the new switch. The firmware clamps every actuation point to the new travel,
+// so the keys are read back. Returns false when the connection changed meanwhile.
+async function switchApplied(current, reply) {
+    showSwitch(reply);
+    if (curveTable) curveTable = parseCurve(await current.send("CURVE"));
+    for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
+    if (link !== current) return false;
+    const limit = switchProfile.travel - actuationMargin;
+    for (const [index, draft] of drafts) {
+        draft.act = Math.min(draft.act, limit);
+        if (["enabled", ...distances].every((field) => draft[field] === configs[index][field])) drafts.delete(index);
+    }
+    indicator("save-status", "자동 저장 대기", "pending");
+    renderKeyEditor();
+    return true;
 }
 
 function checkSwitchFields() {
@@ -338,7 +406,8 @@ function showTelemetry(fields) {
     const previous = telemetry;
     telemetry = {
         pressed: Number.parseInt(fields[1], 16), valid: Number.parseInt(fields[2], 16),
-        rest: fields[3] === "1", bottom: fields[4] === "1", positions: fields[9].split(",").map(Number)
+        rest: fields[3] === "1", bottom: fields[4] === "1",
+        raws: fields[8].split(",").map(Number), positions: fields[9].split(",").map(Number)
     };
     keys.forEach(({ button, meter }, index) => {
         const pressed = String(Boolean(telemetry.pressed & (1 << index)));
@@ -350,11 +419,12 @@ function showTelemetry(fields) {
     if (!telemetry.rest && previous?.rest) {
         if (calibration === "rest") calibration = null;
         if (!fullCal) calibrationText("놓은 위치 측정 완료. 키를 선택해 끝점을 측정하세요.");
+        telemetry.raws.forEach((raw, index) => { restRaws[index] = raw; });
     }
     const restWait = fullCal?.wait?.kind === "rest" ? fullCal.wait : null;
     if (restWait && telemetry.rest) restWait.seen = true;
     else if (restWait?.seen) restWait.settle({ type: "done", valid: telemetry.valid });
-    if (!telemetry.bottom && previous?.bottom && calibration === "bottom") calibration = null;
+    if (holdTracker) feedHold(holdTracker, performance.now());
     const saved = fields[7];
     if (saved === "0") indicator("save-status", "자동 저장 대기", "pending");
     if (saved === "1") indicator("save-status", "장치에 저장됨", "ok");
@@ -370,19 +440,22 @@ function onDeviceEvent(payload) {
     if (fields[0] === "CAL_DONE") {
         const index = Number(fields[1]);
         if (configs[index]) configs[index].span = Number(fields[2]);
-        if (calibration === "bottom") calibration = null;
         if (!fullCal) calibrationText(`${keyNames[index]} 끝점 측정 완료. 래피드 트리거를 켤 수 있습니다.`, "ok");
         renderKeyEditor();
-        if (fullCal?.key === index) fullNotify("bottom", { type: "done" });
+        if (fullCal?.key === index) flowNotify(fullCal, "bottom", { type: "done" });
     }
     if (fields[0] === "CAL_ERROR") {
-        if (calibration === "bottom") calibration = null;
-        if (!fullCal) calibrationText("끝점 측정 실패. 키를 끝까지 누른 채 2초간 유지하세요.", "error");
+        if (!fullCal) calibrationText("끝점 측정 실패. 키를 끝까지 누른 채 측정이 끝날 때까지 유지하세요.", "error");
         updateControls();
-        if (fullCal?.key === Number(fields[1])) fullNotify("bottom", { type: "error" });
+        if (fullCal?.key === Number(fields[1])) flowNotify(fullCal, "bottom", { type: "error" });
     }
     // Firmware 0.7.5+: REST_DONE <validMask> [fallbackMask]; older firmware is followed through telemetry.
-    if (fields[0] === "REST_DONE" && fields.length >= 2) fullNotify("rest", { type: "done", valid: Number.parseInt(fields[1], 16) });
+    if (fields[0] === "REST_DONE" && fields.length >= 2) flowNotify(fullCal, "rest", { type: "done", valid: Number.parseInt(fields[1], 16) });
+    // Firmware 0.7.7+: PROBE_DONE <key> <fraction> <noise> | PROBE_ERROR <key> HOLD_STILL, about 0.8 s after PROBE.
+    if (fields[0] === "PROBE_DONE" && fields.length === 4 && Number(fields[1]) === probeFlow?.index) {
+        flowNotify(probeFlow, "probe", { type: "done", fraction: Number(fields[2]), noise: Number(fields[3]) });
+    }
+    if (fields[0] === "PROBE_ERROR" && Number(fields[1]) === probeFlow?.index) flowNotify(probeFlow, "probe", { type: "error" });
 }
 
 async function disconnect(text, tone = "idle") {
@@ -400,6 +473,16 @@ async function disconnect(text, tone = "idle") {
         fullCal = null;
         flow.wait?.settle({ type: "lost" });
     }
+    if (probeFlow) {
+        const flow = probeFlow;
+        probeFlow = null;
+        flow.wait?.settle({ type: "lost" });
+    }
+    holdTracker = null;
+    restRaws.length = 0;
+    curveTable = null;
+    byId("probe-results").hidden = byId("probe-review").hidden = true;
+    probeText(probeIdleText);
     telemetry = null;
     configs.length = 0;
     drafts.clear();
@@ -469,6 +552,13 @@ function connectDevice(forcePicker = false, preferredDevice = null) {
             catch (error) {
                 // Firmware before 0.7.5 has a fixed switch model; the preset form stays hidden.
                 if (error.message !== "ERR COMMAND") throw error;
+            }
+            if (switchProfile) {
+                try { curveTable = parseCurve(await current.send("CURVE")); }
+                catch (error) {
+                    // Firmware before 0.7.7 cannot measure a curve; the measurement section stays hidden.
+                    if (error.message !== "ERR COMMAND") throw error;
+                }
             }
             for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
             showLed(await current.send("LEDGET"));
@@ -581,24 +671,16 @@ byId("rest").addEventListener("click", () => run(async () => {
     calibration = "rest";
     calibrationText("놓은 위치를 측정 중입니다. 모든 키를 놓으세요.", "pending");
 }));
-byId("bottom").addEventListener("click", () => {
-    const index = selected;
-    void run(async () => {
-        await link.send(`BOTTOM ${index}`);
-        calibration = "bottom";
-        calibrationText(`${keyNames[index]} 키를 끝까지 누른 채 2초간 유지하세요.`, "pending");
-    });
-});
+byId("bottom").addEventListener("click", () => void calibrateKeys([selected], false));
 byId("save").addEventListener("click", () => run(async () => {
     await link.send("FLUSH");
     indicator("save-status", "장치에 저장됨", "ok");
     message(drafts.size ? "적용된 설정을 저장했습니다. 키에 표시된 변경은 아직 적용하지 않았습니다." : "장치에 저장했습니다.", "ok");
 }));
 
-// Full calibration: REST for every key, then BOTTOM for keys 0..9 in order. Cancelling stops after the
-// measurement in progress; nothing is sent afterwards. The firmware saves the results by itself.
-function fullWait(kind, timeout = 0) {
-    const flow = fullCal;
+// Flows (calibration, curve measurement) wait for one thing at a time; device events, telemetry and buttons settle
+// that wait, and results for a replaced or settled wait are ignored.
+function flowWait(flow, kind, timeout = 0) {
     return new Promise((resolve) => {
         let timer = 0;
         const waiter = {
@@ -617,21 +699,104 @@ function fullWait(kind, timeout = 0) {
     });
 }
 
-function fullNotify(kind, result) {
-    if (fullCal?.wait?.kind === kind) fullCal.wait.settle(result);
+function flowNotify(flow, kind, result) {
+    if (flow?.wait?.kind === kind) flow.wait.settle(result);
+}
+
+// Waits until key `index` is held still: first the key must rest (its raw near the rest raw, or, without one, a
+// still window the firmware also reads as released), then it has to stay `threshold` counts from rest per the hold
+// rule. show(state) gets "press", "release" and "pressing"; after the hold, "held" or "released" until stopHold().
+function holdWait(flow, index, threshold, timeout, show) {
+    const waiting = flowWait(flow, "hold", timeout);
+    holdTracker = { flow, wait: flow.wait, index, threshold, show, rest: null, samples: [], state: null, measuring: false };
+    // A key still held from the previous step asks for a release right away instead of flashing the press prompt.
+    if (telemetry) feedHold(holdTracker, performance.now());
+    if (holdTracker.state === null) holdShow(holdTracker, "press");
+    return waiting;
+}
+
+function stopHold() {
+    holdTracker = null;
+}
+
+function holdShow(tracker, state) {
+    if (tracker.state === state) return;
+    tracker.state = state;
+    tracker.show(state);
+}
+
+function feedHold(tracker, now) {
+    const { index, threshold, samples } = tracker;
+    const raw = telemetry.raws[index];
+    if (!Number.isFinite(raw)) return;
+    const distance = (value) => Math.abs(value - tracker.rest);
+    if (tracker.measuring) {
+        holdShow(tracker, distance(raw) >= threshold ? "held" : "released");
+        return;
+    }
+    if (tracker.wait !== tracker.flow.wait) return;
+    samples.push({ time: now, raw });
+    while (now - samples[0].time > holdWindow) samples.shift();
+    let low = raw;
+    let high = raw;
+    let sum = 0;
+    for (const sample of samples) {
+        low = Math.min(low, sample.raw);
+        high = Math.max(high, sample.raw);
+        sum += sample.raw;
+    }
+    const still = now - samples[0].time >= holdWindow - 40 && high - low <= holdNoise;
+    const average = Math.round(sum / samples.length);
+    if (tracker.rest === null) {
+        const known = restRaws[index];
+        const tracked = configs[index]?.span && telemetry.valid & (1 << index);
+        const position = telemetry.positions[index];
+        if (known !== undefined && Math.abs(raw - known) < threshold) tracker.rest = known;
+        else if (still && (tracked ? position < 300 : known === undefined)) tracker.rest = restRaws[index] = average;
+        else if (known !== undefined || (tracked && position >= 300)) holdShow(tracker, "release");
+        return;
+    }
+    if (distance(raw) < threshold) {
+        // Follow slow drift while the key rests.
+        if (still && Math.max(distance(low), distance(high)) < threshold / 2) tracker.rest = restRaws[index] = average;
+        holdShow(tracker, "press");
+        return;
+    }
+    const half = samples.length >> 1;
+    let older = 0;
+    let newer = 0;
+    samples.forEach((sample, position) => {
+        if (position < half) older += distance(sample.raw);
+        else newer += distance(sample.raw);
+    });
+    const growing = half > 0 && newer / (samples.length - half) - older / half > holdGrowth;
+    if (still && Math.min(distance(low), distance(high)) >= threshold && !growing) {
+        tracker.measuring = true;
+        holdShow(tracker, "held");
+        tracker.wait.settle({ type: "held" });
+        return;
+    }
+    holdShow(tracker, "pressing");
+}
+
+// Calibration: REST for every key (full calibration only), then BOTTOM for each key in order, sent as soon as the
+// key is held still at the bottom. Cancelling stops after the measurement in progress; nothing is sent afterwards.
+// The firmware saves the results by itself.
+function calibrationStep(flow, index) {
+    return flow.keys.length > 1 ? `(${flow.keys.indexOf(index) + 1}/${flow.keys.length}) ${keyNames[index]}` : keyNames[index];
 }
 
 async function fullChoose(flow, text, retry, skip) {
     flow.choice = { retry, skip };
     calibrationText(text, "error");
-    return (await fullWait("choice")).type;
+    return (await flowWait(flow, "choice")).type;
 }
 
 async function fullRest(flow) {
     for (;;) {
         flow.key = null;
         calibrationText("키에서 손을 떼세요. 놓은 위치를 측정하고 있습니다.", "pending");
-        const finished = fullWait("rest", restTimeout);
+        const finished = flowWait(flow, "rest", restTimeout);
         try { await flow.link.send("REST"); }
         catch (error) {
             flow.wait?.settle({ type: "error" });
@@ -651,32 +816,38 @@ async function fullRest(flow) {
 }
 
 async function fullBottom(flow, index) {
-    const step = `(${index + 1}/${keyNames.length}) ${keyNames[index]} 키를 끝까지 누른 채 유지하세요.`;
-    for (let left = holdCountdown; left > 0; --left) {
-        calibrationText(`${step} ${left}초 후 측정을 시작합니다.`, "pending");
-        const tick = await fullWait("countdown", 1000);
-        if (tick.type !== "timeout") return { stop: tick.type };
-    }
-    calibrationText(`${step} 측정 중…`, "pending");
-    const finished = fullWait("bottom", bottomTimeout);
-    try { await flow.link.send(`BOTTOM ${index}`); }
-    catch (error) {
-        flow.wait?.settle({ type: "error" });
-        if (link !== flow.link) return { stop: "lost" };
-        return { reason: error.message === "ERR NOT_READY" ? "센서 준비 안 됨" : error.message };
-    }
-    const result = await finished;
-    if (result.type === "lost") return { stop: "lost" };
-    if (result.type === "done") return { ok: true };
-    return { reason: result.type === "timeout" ? "응답 없음" : "끝까지 누른 채 유지하지 않음" };
+    const step = calibrationStep(flow, index);
+    const texts = {
+        press: [`${step} 키를 끝까지 눌러 유지하세요.`, "pending"],
+        release: [`${step} 키에서 손을 뗀 뒤 다시 끝까지 누르세요.`, "pending"],
+        pressing: [`${step} 누르는 중… 끝까지 누른 채 움직이지 마세요.`, "pending"],
+        held: [`${step} 유지하세요 · 측정 중…`, "pending"],
+        released: [`${step} 키를 놓지 마세요. 측정이 끝날 때까지 유지하세요.`, "error"]
+    };
+    try {
+        const held = await holdWait(flow, index, bottomThreshold, pressTimeout, (state) => calibrationText(...texts[state]));
+        if (held.type === "timeout") return { reason: `${pressTimeout / 1000}초 안에 누르지 않음` };
+        if (held.type !== "held") return { stop: held.type };
+        const finished = flowWait(flow, "bottom", bottomTimeout);
+        try { await flow.link.send(`BOTTOM ${index}`); }
+        catch (error) {
+            flow.wait?.settle({ type: "error" });
+            if (link !== flow.link) return { stop: "lost" };
+            return { reason: error.message === "ERR NOT_READY" ? "센서 준비 안 됨" : error.message };
+        }
+        const result = await finished;
+        if (result.type === "lost") return { stop: "lost" };
+        if (result.type === "done") return { ok: true };
+        return { reason: result.type === "timeout" ? "응답 없음" : "끝까지 누른 채 유지하지 않음" };
+    } finally { stopHold(); }
 }
 
 async function fullSteps(flow) {
-    const valid = await fullRest(flow);
+    const valid = flow.rest ? await fullRest(flow) : telemetry?.valid ?? 0;
     if (valid === null) return "stopped";
-    for (let index = 0; index < keyNames.length; ++index) {
+    for (const index of flow.keys) {
         if (!(valid & (1 << index))) {
-            flow.results.set(index, "놓은 위치 측정 실패");
+            flow.results.set(index, flow.rest ? "놓은 위치 측정 실패" : "센서 신호 없음");
             continue;
         }
         flow.key = index;
@@ -693,8 +864,8 @@ async function fullSteps(flow) {
                 flow.results.set(index, result.reason);
                 return "stopped";
             }
-            const choice = await fullChoose(flow, `(${index + 1}/${keyNames.length}) ${keyNames[index]} 끝점 측정 실패 · ` +
-                `${result.reason}. 키를 끝까지 누른 채 움직이지 말고 다시 시도하세요.`, "다시 시도", "이 키 건너뛰기");
+            const choice = await fullChoose(flow, `${calibrationStep(flow, index)} 끝점 측정 실패 · ${result.reason}. ` +
+                "다시 시도를 누르고 키를 끝까지 누른 채 움직이지 마세요.", "다시 시도", "이 키 건너뛰기");
             if (choice !== "retry") {
                 flow.results.set(index, result.reason);
                 if (choice === "skip") break;
@@ -706,7 +877,22 @@ async function fullSteps(flow) {
     return "done";
 }
 
+function keySummary(flow, outcome) {
+    const name = keyNames[flow.keys[0]];
+    const result = flow.results.get(flow.keys[0]);
+    if (outcome instanceof Error) return [`${name} 보정 중단 · ${outcome.message}`, "error"];
+    if (result === true) return [`${name} 끝점 보정 완료. 보정 값은 자동으로 저장됩니다.`, "ok"];
+    if (result) return [`${name} 끝점 보정 실패 · ${result}`, "error"];
+    return [`${name} 보정을 취소했습니다.`, "pending"];
+}
+
 function fullSummary(flow, outcome) {
+    if (flow.keys.length === 1) {
+        const [text, tone] = keySummary(flow, outcome);
+        calibrationText(text, tone);
+        message(text, tone);
+        return;
+    }
     const succeeded = [];
     const failed = [];
     const list = byId("full-results");
@@ -742,14 +928,15 @@ function fullSummary(flow, outcome) {
     message(text, tone);
 }
 
-async function fullCalibration() {
+// keyList: keys to calibrate in order; rest: measure the rest position of every key first (full calibration).
+async function calibrateKeys(keyList, rest) {
     if (!ready || busy || fullCal || calibration || telemetry?.rest || telemetry?.bottom) return;
     const current = link;
-    const flow = { link: current, key: null, cancelled: false, wait: null, choice: null, results: new Map() };
+    const flow = { link: current, keys: keyList, rest, key: null, cancelled: false, wait: null, choice: null, results: new Map() };
     fullCal = flow;
     calibration = "full";
     byId("full-results").hidden = true;
-    message("전체 보정 중입니다. 화면 안내를 따르세요.", "pending");
+    message(rest ? "전체 보정 중입니다. 화면 안내를 따르세요." : `${keyNames[keyList[0]]} 키를 보정 중입니다. 화면 안내를 따르세요.`, "pending");
     let outcome;
     try { outcome = await fullSteps(flow); }
     catch (error) { outcome = error; }
@@ -760,19 +947,284 @@ async function fullCalibration() {
     renderKeyEditor();
 }
 
-fullStart.addEventListener("click", () => void fullCalibration());
-fullRetry.addEventListener("click", () => fullNotify("choice", { type: "retry" }));
-fullSkip.addEventListener("click", () => fullNotify("choice", { type: "skip" }));
+fullStart.addEventListener("click", () => void calibrateKeys(keyNames.map((_, index) => index), true));
+fullRetry.addEventListener("click", () => flowNotify(fullCal, "choice", { type: "retry" }));
+fullSkip.addEventListener("click", () => flowNotify(fullCal, "choice", { type: "skip" }));
 fullCancel.addEventListener("click", () => {
     const flow = fullCal;
     if (!flow || flow.cancelled) return;
     flow.cancelled = true;
     const kind = flow.wait?.kind;
-    if (kind === "choice" || kind === "countdown") flow.wait.settle({ type: "cancel" });
-    else calibrationText("현재 측정이 끝나면 전체 보정을 중단합니다.", "pending");
+    if (kind === "choice" || kind === "hold") flow.wait.settle({ type: "cancel" });
+    else calibrationText("현재 측정이 끝나면 보정을 중단합니다.", "pending");
     updateControls();
 });
-byId("switch-preset").append(...switchPresets.map(({ name }, index) => new Option(name, index)), new Option("직접 입력", "custom"));
+
+// Curve measurement (firmware 0.7.7+): the selected calibrated key is pressed onto thickness gauges and PROBE
+// reports its travel fraction at each depth. With the fixed endpoints (0 mm, 0) and (travel, 65536) the points
+// become the 17-entry CURVE table (depth at fraction k/16), uploaded with CURVE chunks and CURVE APPLY.
+const probeIdleText = "보정을 마친 키와 두께 게이지로 실제 스위치의 곡선을 측정합니다.";
+
+function probeText(text, tone = "idle") {
+    const status = byId("probe-status");
+    status.textContent = text;
+    status.dataset.tone = tone;
+}
+
+// Depths in µm, sorted and unique; null unless every value is a number above 0 and below the travel.
+function parseDepths(text, travel) {
+    const values = text.split(/[\s,]+/).filter(Boolean).map(Number);
+    if (!values.length || values.some((value) => !Number.isFinite(value) || value <= 0 || value * 1000 >= travel)) return null;
+    return [...new Set(values.map((value) => Math.round(value * 1000)))].sort((a, b) => a - b);
+}
+
+function curveFromProbes(points, travel) {
+    const known = [
+        { fraction: 0, depth: 0 },
+        ...points.map(({ fraction, depth }) => ({ fraction: Math.min(Math.max(fraction, 0), fullFraction), depth }))
+            .sort((a, b) => a.fraction - b.fraction),
+        { fraction: fullFraction, depth: travel }
+    ];
+    const values = [];
+    let segment = 0;
+    for (let point = 0; point < curvePoints; ++point) {
+        const fraction = point * fullFraction / (curvePoints - 1);
+        while (segment < known.length - 2 && known[segment + 1].fraction < fraction) ++segment;
+        const from = known[segment];
+        const to = known[segment + 1];
+        const width = to.fraction - from.fraction;
+        const depth = width > 0 ? from.depth + (to.depth - from.depth) * (fraction - from.fraction) / width : to.depth;
+        values.push(Math.round(depth));
+    }
+    values[0] = 0;
+    values[curvePoints - 1] = travel;
+    for (let point = 1; point < curvePoints; ++point) values[point] = Math.min(Math.max(values[point], values[point - 1]), travel);
+    return values;
+}
+
+// Smallest rapid trigger distance (µm, rounded up to 0.01 mm) that stays above twice the worst measured noise.
+function noiseAdvice(points, values, span) {
+    let worst = 0;
+    for (const { fraction, noise } of points) {
+        const segment = Math.min(Math.max(Math.floor(fraction * (curvePoints - 1) / fullFraction), 0), curvePoints - 2);
+        const slope = (values[segment + 1] - values[segment]) * (curvePoints - 1) / fullFraction;
+        worst = Math.max(worst, noise * fullFraction / Math.abs(span) * slope);
+    }
+    return Math.ceil(worst * 2 / 10 - 1e-9) * 10;
+}
+
+function svgNode(name, attributes, text) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    if (text) node.textContent = text;
+    return node;
+}
+
+function renderProbeChart(previous, values, travel, points) {
+    const [width, height, left, right, top, bottom] = [320, 190, 34, 10, 10, 22];
+    const range = Math.max(travel, previous?.travel || 0);
+    const x = (depth) => (left + depth * (width - left - right) / range).toFixed(1);
+    const y = (fraction) => (height - bottom - fraction * (height - top - bottom) / fullFraction).toFixed(1);
+    const curve = (table, className) => svgNode("polyline", {
+        class: className,
+        points: table.map((depth, point) => `${x(depth)},${y(point * fullFraction / (curvePoints - 1))}`).join(" ")
+    });
+    const parts = [];
+    for (const share of [0, .5, 1]) {
+        const level = y(share * fullFraction);
+        parts.push(svgNode("line", { class: "grid", x1: left, x2: width - right, y1: level, y2: level }),
+            svgNode("text", { x: left - 5, y: Number(level) + 3, "text-anchor": "end" }, `${share * 100}%`));
+    }
+    for (let mm = 0; mm * 1000 <= range; ++mm) {
+        const at = x(mm * 1000);
+        parts.push(svgNode("line", { class: "grid", x1: at, x2: at, y1: top, y2: height - bottom }),
+            svgNode("text", { x: at, y: height - bottom + 14, "text-anchor": "middle" }, `${mm} mm`));
+    }
+    if (previous) parts.push(curve(previous.values, "previous"));
+    parts.push(curve(values, "measured"));
+    for (const { depth, fraction } of points) {
+        parts.push(svgNode("circle", { class: "point", cx: x(depth), cy: y(Math.min(Math.max(fraction, 0), fullFraction)), r: 3.5 }));
+    }
+    const chart = byId("probe-chart");
+    chart.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    chart.replaceChildren(...parts);
+}
+
+function renderProbeResults(flow) {
+    const rows = flow.depths.filter((depth) => flow.results.has(depth)).map((depth) => {
+        const result = flow.results.get(depth);
+        const row = document.createElement("tr");
+        const cells = result ? [millimeters(depth), `${(result.fraction * 100 / fullFraction).toFixed(1)}%`, String(result.noise)] :
+            [millimeters(depth), "건너뜀", "—"];
+        row.append(...cells.map((text) => {
+            const cell = document.createElement("td");
+            cell.textContent = text;
+            return cell;
+        }));
+        return row;
+    });
+    byId("probe-rows").replaceChildren(...rows);
+    byId("probe-results").hidden = !rows.length;
+}
+
+async function probeChoose(flow, text, retry, skip) {
+    flow.choice = { retry, skip };
+    probeText(text, "error");
+    return (await flowWait(flow, "choice")).type;
+}
+
+async function probeOnce(flow, depth, position) {
+    const step = `(${position + 1}/${flow.depths.length}) ${millimeters(depth)}`;
+    const texts = {
+        press: [`${step} 게이지를 끼우고 끝까지 눌러 유지하세요.`, "pending"],
+        release: [`${step} 키에서 손을 떼고 게이지를 끼운 뒤 다시 끝까지 누르세요.`, "pending"],
+        pressing: [`${step} 누르는 중… 게이지에 닿은 채 움직이지 마세요.`, "pending"],
+        held: [`${step} 유지하세요 · 측정 중…`, "pending"],
+        released: [`${step} 키를 놓지 마세요. 측정이 끝날 때까지 유지하세요.`, "error"]
+    };
+    try {
+        const held = await holdWait(flow, flow.index, probeThreshold, probePressTimeout, (state) => probeText(...texts[state]));
+        if (held.type === "timeout") return { reason: `${probePressTimeout / 1000}초 안에 누르지 않음` };
+        if (held.type !== "held") return { stop: held.type };
+        const finished = flowWait(flow, "probe", probeTimeout);
+        try { await flow.link.send(`PROBE ${flow.index}`); }
+        catch (error) {
+            flow.wait?.settle({ type: "error" });
+            if (link !== flow.link) return { stop: "lost" };
+            return { reason: error.message === "ERR NOT_READY" ? "센서 준비 안 됨" : error.message };
+        }
+        const result = await finished;
+        if (result.type === "done") return { fraction: result.fraction, noise: result.noise };
+        if (result.type === "timeout") return { reason: "응답 없음" };
+        if (result.type === "error") return { reason: "측정 중 키가 움직임" };
+        return { stop: result.type };
+    } finally { stopHold(); }
+}
+
+async function probeSteps(flow) {
+    for (const [position, depth] of flow.depths.entries()) {
+        for (;;) {
+            if (flow.cancelled) return false;
+            const result = await probeOnce(flow, depth, position);
+            if (result.stop) return false;
+            if (!result.reason) {
+                flow.results.set(depth, result);
+                break;
+            }
+            const choice = await probeChoose(flow, `${millimeters(depth)} 측정 실패 · ${result.reason}. ` +
+                "다시 측정을 누르고 게이지에 닿을 때까지 누른 채 움직이지 마세요.", "다시 측정", "이 깊이 건너뛰기");
+            if (choice === "skip") {
+                flow.results.set(depth, null);
+                break;
+            }
+            if (choice !== "retry") return false;
+        }
+        renderProbeResults(flow);
+    }
+    return true;
+}
+
+async function probeMeasure() {
+    if (!ready || busy || fullCal || probeFlow || calibration || telemetry?.rest || telemetry?.bottom || !curveTable) return;
+    const index = selected;
+    const travel = curveTable.travel;
+    if (!configs[index]?.span) {
+        probeText(`${keyNames[index]} 키는 아직 보정하지 않았습니다. 먼저 전체 보정을 하세요.`, "error");
+        return;
+    }
+    if (!(telemetry?.valid & (1 << index))) {
+        probeText(`${keyNames[index]} 키의 센서 신호가 없습니다. 먼저 전체 보정을 하세요.`, "error");
+        return;
+    }
+    const depths = parseDepths(byId("probe-depths").value, travel);
+    if (!depths) {
+        probeText(`깊이는 0보다 크고 이동 거리 ${millimeters(travel)}보다 작은 mm 값을 쉼표로 구분해 입력하세요.`, "error");
+        return;
+    }
+    const flow = {
+        link, index, travel, depths, span: configs[index].span, previous: curveTable, results: new Map(),
+        table: null, running: true, cancelled: false, wait: null, choice: null
+    };
+    probeFlow = flow;
+    calibration = "probe";
+    byId("probe-results").hidden = byId("probe-review").hidden = true;
+    message("곡선을 측정 중입니다. 화면 안내를 따르세요.", "pending");
+    renderKeyEditor();
+    let outcome;
+    try { outcome = await probeSteps(flow); }
+    catch (error) { outcome = error; }
+    if (probeFlow !== flow || link !== flow.link) return;
+    flow.running = false;
+    calibration = null;
+    const points = [...flow.results].filter(([, result]) => result).map(([depth, result]) => ({ depth, ...result }));
+    if (outcome !== true || !points.length) {
+        probeFlow = null;
+        byId("probe-results").hidden = true;
+        const [text, tone] = outcome instanceof Error ? [`곡선 측정 중단 · ${outcome.message}`, "error"] :
+            outcome ? ["측정한 깊이가 없어 곡선을 만들지 않았습니다.", "error"] : ["곡선 측정을 취소했습니다. 장치의 곡선은 바뀌지 않았습니다.", "pending"];
+        probeText(text, tone);
+        message(text, tone);
+    } else {
+        flow.table = curveFromProbes(points, flow.travel);
+        renderProbeChart(flow.previous, flow.table, flow.travel, points);
+        const advice = noiseAdvice(points, flow.table, flow.span);
+        byId("probe-advice").textContent = `노이즈 기준 권장 최소 RT 감도 ≈ ${(advice / 1000).toFixed(2)} mm`;
+        byId("probe-review").hidden = false;
+        probeText(`측정 완료 · ${points.length}개 깊이. 그래프를 확인한 뒤 측정 곡선 적용을 누르세요.`, "ok");
+        message("곡선 측정을 마쳤습니다. 결과를 확인하고 적용하세요.", "ok");
+    }
+    renderKeyEditor();
+}
+
+function probeApply() {
+    const flow = probeFlow;
+    if (!flow?.table || flow.running) return;
+    void run(async () => {
+        const current = link;
+        try {
+            for (let start = 0; start < curvePoints; start += 5) {
+                const chunk = flow.table.slice(start, start + 5);
+                const staged = await current.send(`CURVE ${start} ${chunk.join(" ")}`);
+                if (staged !== `CURVE STAGED ${start} ${chunk.length}`) throw new Error("곡선 전송 응답을 확인하지 못했습니다.");
+            }
+            const reply = await current.send(`CURVE APPLY ${flow.travel}`);
+            if (link !== current || !(await switchApplied(current, reply))) return;
+        } catch (error) {
+            if (link === current) probeText(`측정 곡선 적용 실패 · ${errorText[error.message] || error.message}`, "error");
+            throw error;
+        }
+        if (probeFlow === flow) probeFlow = null;
+        probeText(`측정 곡선을 적용했습니다 · ${millimeters(flow.travel)}.`, "ok");
+        message("측정 곡선을 적용했습니다.", "ok");
+    });
+}
+
+byId("probe-start").addEventListener("click", () => void probeMeasure());
+byId("probe-retry").addEventListener("click", () => flowNotify(probeFlow, "choice", { type: "retry" }));
+byId("probe-skip").addEventListener("click", () => flowNotify(probeFlow, "choice", { type: "skip" }));
+byId("probe-apply").addEventListener("click", probeApply);
+byId("probe-cancel").addEventListener("click", () => {
+    const flow = probeFlow;
+    if (!flow) return;
+    if (flow.running) {
+        // PROBE only reads the sensor, so the measurement stops at once.
+        flow.cancelled = true;
+        flow.wait?.settle({ type: "cancel" });
+        return;
+    }
+    probeFlow = null;
+    byId("probe-results").hidden = byId("probe-review").hidden = true;
+    probeText("측정 결과를 적용하지 않았습니다. 장치의 곡선은 바뀌지 않았습니다.");
+    updateControls();
+});
+// Enter in the depth list must not submit the switch preset form around it.
+byId("probe-depths").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") event.preventDefault();
+});
+
+const measuredOption = new Option("측정 곡선", "measured");
+measuredOption.hidden = measuredOption.disabled = true;
+byId("switch-preset").append(...switchPresets.map(({ name }, index) => new Option(name, index)), measuredOption, new Option("직접 입력", "custom"));
 for (const id of ["switch-preset", "switch-travel", "switch-rest", "switch-bottom"]) byId(id).addEventListener("input", () => {
     checkSwitchFields();
     updateControls();
@@ -784,19 +1236,8 @@ byId("switch").addEventListener("submit", (event) => {
     void run(async () => {
         const current = link;
         const reply = await current.send(`SWITCH ${target.travel} ${target.rest} ${target.bottom} ${target.exponent}`);
-        if (link !== current) return;
-        showSwitch(reply);
-        // The firmware clamps every actuation point to the new travel; read them back.
-        for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
-        if (link !== current) return;
-        const limit = switchProfile.travel - actuationMargin;
-        for (const [index, draft] of drafts) {
-            draft.act = Math.min(draft.act, limit);
-            if (["enabled", ...distances].every((field) => draft[field] === configs[index][field])) drafts.delete(index);
-        }
-        indicator("save-status", "자동 저장 대기", "pending");
+        if (link !== current || !(await switchApplied(current, reply))) return;
         message("스위치 프리셋을 적용했습니다. 센서 보정에서 전체 보정을 다시 하는 것을 권장합니다.", "ok");
-        renderKeyEditor();
     });
 });
 renderKeyEditor();
