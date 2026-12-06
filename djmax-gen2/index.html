@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
-  <script defer src="app.js?v=14"></script>
+  <script defer src="app.js?v=15"></script>
   <script defer src="firmware-update.js?v=7"></script>
-  <script defer src="views.js?v=1"></script>
+  <script defer src="views.js?v=2"></script>
 </head>
 <body data-view="keys">
 <header class="topbar">
@@ -40,17 +40,18 @@
   <div class="view-title">
     <h2 data-for="keys">래피드 트리거</h2>
     <h2 data-for="calibration">센서 보정</h2>
+    <h2 data-for="switch">스위치</h2>
     <h2 data-for="led">LED</h2>
     <h2 data-for="firmware">업데이트</h2>
   </div>
 
   <div class="view-grid">
-    <section class="panel board-panel" data-for="keys calibration" aria-label="키 선택">
+    <section class="panel board-panel" data-for="keys calibration switch" aria-label="키 선택">
       <div class="deck">
         <div class="hand-labels" aria-hidden="true"><span>왼손</span><span>오른손</span></div>
         <div id="live" class="key-grid" role="group" aria-label="키 선택"></div>
       </div>
-      <div class="selection-bar" data-for="keys">
+      <div class="selection-bar" data-for="keys switch">
         <p id="selection-summary">L Shift 선택 · 다른 키를 누르면 함께 설정합니다.</p>
         <div class="selection-actions">
           <button id="select-all" type="button">모두 선택</button>
@@ -144,41 +145,48 @@
       </details>
     </section>
 
-    <form id="switch" class="panel" data-for="calibration" aria-labelledby="switch-heading" hidden>
-      <h3 id="switch-heading">스위치 프리셋</h3>
-      <p id="switch-status" role="status">현재 스위치 설정을 읽는 중입니다.</p>
+    <form id="switch" class="panel" data-for="switch" aria-labelledby="switch-heading">
+      <h3 id="switch-heading">선택한 키의 스위치</h3>
+      <p id="switch-status" role="status">장치를 연결하면 키마다 쓰는 스위치를 읽습니다.</p>
       <fieldset id="switch-controls" disabled>
-        <label class="switch-select" for="switch-preset">스위치 <select id="switch-preset"></select></label>
+        <label class="switch-select" for="switch-preset">스위치 프리셋 <select id="switch-preset"></select></label>
         <div id="switch-custom" class="switch-custom" hidden>
           <label for="switch-travel">이동 거리 <span class="number-field"><input id="switch-travel" type="number" min="1" max="4.5" step="0.001" value="3.50" required><span aria-hidden="true">mm</span></span></label>
           <label for="switch-rest">초기 자속 <span class="number-field"><input id="switch-rest" type="number" min="1" max="4999" step="1" value="120" required><span aria-hidden="true">G</span></span></label>
           <label for="switch-bottom">바닥 자속 <span class="number-field"><input id="switch-bottom" type="number" min="2" max="5000" step="1" value="700" required><span aria-hidden="true">G</span></span></label>
         </div>
-        <p class="switch-note">스위치 프리셋을 바꾼 뒤에는 <b>전체 보정</b>을 다시 하는 것을 권장합니다. 최초 작동점은 이동 거리보다 0.2 mm 얕게 제한됩니다.</p>
-        <button id="apply-switch" class="primary panel-action" type="submit" disabled>스위치 프리셋 적용</button>
+        <p class="switch-note">스위치를 바꾼 키는 <b>센서 보정</b>에서 전체 보정을 다시 하는 것을 권장합니다. 한 장치에서 스위치는 최대 4종류까지 함께 쓸 수 있습니다.</p>
+        <div class="full-actions">
+          <button id="apply-switch" class="primary" type="submit" disabled>선택한 키에 적용</button>
+          <button id="preset-delete" type="button" hidden>프리셋 삭제</button>
+        </div>
+        <div id="preset-save-row" class="preset-save" hidden>
+          <label for="preset-name">새 프리셋 이름 <input id="preset-name" type="text" maxlength="40" autocomplete="off" spellcheck="false"></label>
+          <button id="preset-save" type="button">프리셋으로 저장</button>
+        </div>
       </fieldset>
       <section id="probe" class="probe" aria-labelledby="probe-heading" hidden>
         <h4 id="probe-heading">곡선 직접 측정</h4>
-        <p>두께 게이지를 끼운 채 키를 끝까지 눌러 깊이마다 센서 값을 재고, 이 스위치에 맞는 곡선을 만듭니다. 왼쪽에서 보정을 마친 키를 고르세요.</p>
+        <p>두께 게이지를 끼운 채 키를 끝까지 눌러 깊이마다 센서 값을 재고, 측정한 곡선을 새 스위치 프리셋으로 저장합니다. 깊이마다 여러 번 눌러 평균합니다.</p>
         <p class="probe-key">측정할 키 · <b id="probe-name">L Shift</b></p>
         <label class="probe-depths" for="probe-depths">게이지 깊이 (mm, 쉼표로 구분)
           <input id="probe-depths" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="0.5, 1.0, 1.5, 2.0, 2.5, 3.0">
         </label>
+        <label class="probe-repeats" for="probe-repeats">깊이마다 측정 횟수 <span class="number-field"><input id="probe-repeats" type="number" min="1" max="5" step="1" value="3" required><span aria-hidden="true">회</span></span></label>
         <p id="probe-status" role="status">보정을 마친 키와 두께 게이지로 실제 스위치의 곡선을 측정합니다.</p>
         <div class="full-actions">
           <button id="probe-start" type="button" class="primary" disabled>측정 시작</button>
           <button id="probe-retry" type="button" class="primary" hidden>다시 측정</button>
           <button id="probe-skip" type="button" hidden>건너뛰기</button>
-          <button id="probe-apply" type="button" class="primary" hidden>측정 곡선 적용</button>
           <button id="probe-cancel" type="button" hidden>취소</button>
         </div>
         <table id="probe-results" class="probe-table" hidden>
-          <thead><tr><th scope="col">깊이</th><th scope="col">측정 비율</th><th scope="col">센서 변화</th><th scope="col">노이즈</th></tr></thead>
+          <thead><tr><th scope="col">깊이</th><th scope="col">측정 비율</th><th scope="col">편차</th><th scope="col">센서 변화</th><th scope="col">노이즈</th></tr></thead>
           <tbody id="probe-rows"></tbody>
         </table>
         <div id="probe-review" hidden>
           <svg id="probe-chart" class="probe-chart" role="img" aria-label="측정 지점과 곡선 · 가로 깊이, 세로 센서 비율"></svg>
-          <p class="probe-legend"><span class="previous">기존 곡선</span><span class="measured">측정 곡선</span><span class="point">측정 지점</span></p>
+          <p class="probe-legend"><span class="previous">현재 곡선</span><span class="measured">측정 곡선</span><span class="point">측정 지점</span></p>
           <p id="probe-advice" class="probe-advice"></p>
         </div>
       </section>
@@ -210,7 +218,7 @@
         <button id="firmware-cancel" type="button" hidden>취소</button>
       </div>
       <div class="downloads">
-        <a href="firmware/DJMAX_GEN2_Teensy_v0.7.10_Companion.dmgfw" download>업데이트 패키지 0.7.10 (.dmgfw)</a>
+        <a href="firmware/DJMAX_GEN2_Teensy_v0.8.0_Companion.dmgfw" download>업데이트 패키지 0.8.0 (.dmgfw)</a>
         <a href="firmware/DJMAX_GEN2_v0.7.0.dmgfw" download>기존 0.7.0 패키지 다운로드</a>
       </div>
     </section>
@@ -225,6 +233,10 @@
   <button type="button" data-view="calibration">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
     <span>센서 보정</span>
+  </button>
+  <button type="button" data-view="switch">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9z"/><path d="M12 2v3M12 19v3"/></svg>
+    <span>스위치</span>
   </button>
   <button type="button" data-view="led" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>

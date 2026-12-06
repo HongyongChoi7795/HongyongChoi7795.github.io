@@ -76,21 +76,23 @@ const probeThreshold = 60;
 const probeMinThreshold = 15;
 const pressTimeout = 15000;
 const probePressTimeout = 30000;
-// Switch presets offered in the select; adding a switch is one entry. exponent 0 = linear model.
-const switchPresets = [
+// Built-in switch presets. exponent 0 = linear; otherwise the magnet field follows B ~ 1/z^(exponent/10) between
+// the rest and bottom flux (the firmware model before 0.8.0). They become depth tables like measured curves.
+const builtinSwitches = [
     { name: "기본 (선형, 3.5 mm)", travel: 3500, rest: 0, bottom: 0, exponent: 0 },
     { name: "Gateron Magnetic Jade Delta Light (3.5 mm, 120→700 G)", travel: 3500, rest: 120, bottom: 700, exponent: 30 }
 ];
 const customExponent = 30;
 const actuationMargin = 200;
-// exponent 255 in the SWITCH reply: the measured 17-point table (depth at fraction k/16) is active.
-const measuredExponent = 255;
 const curvePoints = 17;
 const fullFraction = 65536;
-let switchProfile = null;
-let travelRange = 3500;
-// CURVE read-back { travel, values }; null when the firmware cannot measure curves (before 0.7.7).
-let curveTable = null;
+const slotCount = 4;
+// Measured curves saved as presets stay in this browser: [{ name, travel, values }].
+const presetStoreKey = "djmax-gen2-switch-presets";
+// Firmware 0.8.0+: switch slots { travel, points } (points: depth at Hall fraction k/16, k = 1..15, as a share of
+// travel 0..255) and the slot of every key. slots is null for older firmware, which has one switch for all keys.
+let slots = null;
+let keySlot = keyNames.map(() => 0);
 
 const keys = keyNames.map((name, index) => {
     const button = document.createElement("button");
@@ -183,13 +185,13 @@ function sharedValue(list, field) {
 }
 
 // Firmware range rules for a key's settings; "" when they are accepted.
-function keyProblem(config) {
+function keyProblem(config, travel) {
     if (config.top === undefined) return "";
-    if (config.top + config.bottom + deadzoneMargin > travelRange) {
-        return `상단과 하단 데드존의 합은 ${millimeters(travelRange - deadzoneMargin)} 이하여야 합니다.`;
+    if (config.top + config.bottom + deadzoneMargin > travel) {
+        return `상단과 하단 데드존의 합은 ${millimeters(travel - deadzoneMargin)} 이하여야 합니다.`;
     }
     if (config.act < config.top + topMargin) return `최초 작동점은 상단 데드존보다 ${millimeters(topMargin)} 이상 깊어야 합니다.`;
-    if (config.act + actuationMargin > travelRange) return `최초 작동점은 ${millimeters(travelRange - actuationMargin)} 이하여야 합니다.`;
+    if (config.act + actuationMargin > travel) return `최초 작동점은 ${millimeters(travel - actuationMargin)} 이하여야 합니다.`;
     return "";
 }
 
@@ -219,14 +221,15 @@ function renderTravel() {
     if (byId("travel-value").textContent !== value) byId("travel-value").textContent = value;
 
     const config = effectiveKey(selected);
+    const travel = travelOf(selected);
     const marker = byId("act-marker");
     marker.hidden = !readable;
-    if (readable) marker.style.left = `${config.act * 100 / travelRange}%`;
+    if (readable) marker.style.left = `${config.act * 100 / travel}%`;
     const zones = ready && hasDeadzones();
     byId("top-zone").hidden = byId("bottom-zone").hidden = !zones;
     if (zones) {
-        byId("top-zone").style.width = `${Math.min(config.top * 100 / travelRange, 100)}%`;
-        byId("bottom-zone").style.width = `${Math.min(config.bottom * 100 / travelRange, 100)}%`;
+        byId("top-zone").style.width = `${Math.min(config.top * 100 / travel, 100)}%`;
+        byId("bottom-zone").style.width = `${Math.min(config.bottom * 100 / travel, 100)}%`;
     }
     const note = !ready ? "연결 대기" : telemetry?.rest || telemetry?.bottom ? "측정 중" :
         !calibrated ? "끝점 보정 후 깊이 표시" : !valid ? "센서 신호 대기" :
@@ -241,7 +244,7 @@ function renderKeyEditor() {
     const pending = list.filter((index) => drafts.has(index));
     const problems = new Map();
     for (const index of pending) {
-        const problem = keyProblem(drafts.get(index));
+        const problem = keyProblem(drafts.get(index), travelOf(index));
         if (problem) problems.set(problem, [...(problems.get(problem) || []), index]);
     }
     const uncalibrated = list.filter((index) => !configs[index]?.span);
@@ -290,6 +293,8 @@ function renderKeyEditor() {
         button.dataset.draft = String(drafts.has(index));
         detail.textContent = configs[index]?.enabled ? "RT" : "";
     });
+    renderLimits();
+    renderSwitch();
     renderTravel();
     updateControls();
 }
@@ -319,10 +324,13 @@ function updateControls() {
     module.hidden = !ready || picoConnected === null;
     if (!module.hidden) indicator("pico-state", picoConnected ? "LED 모듈 있음" : "LED 모듈 없음", picoConnected ? "ok" : "idle");
     byId("calibration-controls").disabled = disabled || calibrating;
-    byId("switch").hidden = !ready || !switchProfile;
-    byId("switch-controls").disabled = disabled || calibrating;
+    byId("switch-controls").disabled = disabled || calibrating || !slots;
     const target = switchTarget();
-    byId("apply-switch").disabled = !switchProfile || !target || sameSwitch(target, switchProfile);
+    byId("apply-switch").disabled = !slots || !target ||
+        selectedKeys().every((index) => sameSlot(slots[keySlot[index]], slotOf(target)));
+    const savable = savableCurve();
+    byId("preset-save-row").hidden = !savable;
+    byId("preset-save").disabled = !savable || !byId("preset-name").value.trim();
     byId("enabled").disabled = ![...selection].some((index) => configs[index]?.span);
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
     byId("bottom-name").textContent = keyNames[selected];
@@ -345,7 +353,7 @@ function updateControls() {
     }
     const probe = probeFlow;
     const probing = probe?.running === true;
-    byId("probe").hidden = !ready || !curveTable;
+    byId("probe").hidden = !ready || !slots;
     byId("probe-name").textContent = keyNames[probing ? probe.index : selected];
     byId("probe-depths").disabled = disabled || calibrating;
     byId("probe-start").hidden = Boolean(probe);
@@ -356,8 +364,7 @@ function updateControls() {
         byId("probe-retry").textContent = probeChoice.retry;
         byId("probe-skip").textContent = probeChoice.skip;
     }
-    byId("probe-apply").hidden = !probe?.table;
-    byId("probe-apply").disabled = disabled || calibrating;
+    byId("probe-repeats").disabled = disabled || calibrating;
     byId("probe-cancel").hidden = !probe;
     byId("probe-cancel").disabled = busy;
     keys.forEach(({ button }, index) => {
@@ -366,7 +373,7 @@ function updateControls() {
     });
     const apply = byId("apply-key");
     const pending = [...selection].filter((index) => drafts.has(index));
-    apply.disabled = !pending.length || pending.some((index) => keyProblem(drafts.get(index)));
+    apply.disabled = !pending.length || pending.some((index) => keyProblem(drafts.get(index), travelOf(index)));
     byId("apply-led").disabled = !ledSaved || !ledFields.some((id) => byId(id).value !== ledSaved[id]);
     byId("save").disabled = disabled || calibrating;
     connect.disabled = busy || deactivatingForUpdate;
@@ -397,76 +404,105 @@ const errorText = {
     "ERR RANGE_OR_UNCALIBRATED": "허용 범위를 벗어났거나 보정하지 않은 키입니다."
 };
 
-function sameSwitch(a, b) {
-    return a.travel === b.travel && a.rest === b.rest && a.bottom === b.bottom && a.exponent === b.exponent;
+function travelOf(index) {
+    return slots ? slots[keySlot[index]].travel : 3500;
+}
+
+// Depth table (µm at Hall fraction k/16) of a built-in or custom model switch.
+function modelValues({ travel, rest, bottom, exponent }) {
+    const values = [];
+    for (let k = 0; k < curvePoints; ++k) {
+        if (!exponent) {
+            values.push(Math.round(travel * k / (curvePoints - 1)));
+            continue;
+        }
+        const n = exponent / 10;
+        const r = Math.pow(rest / bottom, 1 / n);
+        const zBottom = travel * r / (1 - r);
+        const flux = rest + (bottom - rest) * k / (curvePoints - 1);
+        const depth = travel + zBottom - zBottom * Math.pow(bottom / flux, 1 / n);
+        values.push(Math.min(Math.max(Math.round(depth), 0), travel));
+    }
+    values[0] = 0;
+    values[curvePoints - 1] = travel;
+    return values;
+}
+
+// The firmware stores a curve as shares of travel; the same rounding as Rapid::slotShare and slotDepth.
+function slotOf({ travel, values }) {
+    return { travel, points: values.slice(1, curvePoints - 1).map((depth) => Math.floor((depth * 255 + Math.floor(travel / 2)) / travel)) };
+}
+
+function curveOfSlot(slot) {
+    return { travel: slot.travel, values: [0, ...slot.points.map((share) => Math.floor((share * slot.travel + 127) / 255)), slot.travel] };
+}
+
+function sameSlot(a, b) {
+    return a.travel === b.travel && a.points.every((point, index) => point === b.points[index]);
+}
+
+function slotCommand(index, slot) {
+    return `SLOT ${index} ${slot.travel} ${slot.points.map((point) => point.toString(16).toUpperCase().padStart(2, "0")).join("")}`;
+}
+
+function parseSlot(reply, index) {
+    const fields = reply.split(" ");
+    const travel = Number(fields[2]);
+    if (fields.length !== 4 || fields[0] !== "SLOT" || Number(fields[1]) !== index || !Number.isInteger(travel) ||
+        !/^[0-9A-F]{30}$/.test(fields[3])) throw new Error("스위치 슬롯 응답을 읽지 못했습니다.");
+    return { travel, points: fields[3].match(/../g).map((hex) => Number.parseInt(hex, 16)) };
+}
+
+function parseKeySlots(reply) {
+    const fields = reply.split(" ");
+    const values = fields.slice(1).map(Number);
+    if (fields[0] !== "KEYSW" || values.length !== keyNames.length ||
+        !values.every((value) => Number.isInteger(value) && value >= 0 && value < slotCount)) throw new Error("키별 스위치 응답을 읽지 못했습니다.");
+    return values;
+}
+
+function validCurve(travel, values) {
+    return Number.isInteger(travel) && travel >= 1000 && travel <= 4500 && Array.isArray(values) && values.length === curvePoints &&
+        values[0] === 0 && values[curvePoints - 1] === travel &&
+        values.every((value, k) => Number.isInteger(value) && value <= travel && (!k || value >= values[k - 1]));
+}
+
+function loadUserSwitches() {
+    try {
+        const list = JSON.parse(localStorage.getItem(presetStoreKey) || "[]");
+        return Array.isArray(list) ? list.filter((entry) => typeof entry?.name === "string" && validCurve(entry.travel, entry.values)) : [];
+    } catch {
+        return [];
+    }
+}
+let userSwitches = loadUserSwitches();
+
+// Every preset the select offers: { value, name, curve: { travel, values } }.
+function switchChoices() {
+    return [
+        ...builtinSwitches.map((entry, index) => ({ value: `builtin:${index}`, name: entry.name, curve: { travel: entry.travel, values: modelValues(entry) } })),
+        ...userSwitches.map((entry, index) => ({ value: `user:${index}`, name: entry.name, curve: { travel: entry.travel, values: entry.values } }))
+    ];
+}
+
+function switchName(slot) {
+    return switchChoices().find(({ curve }) => sameSlot(slotOf(curve), slot))?.name || `프리셋에 없는 곡선 · ${millimeters(slot.travel)}`;
+}
+
+function fillSwitchOptions(choice = byId("switch-preset").value) {
+    const select = byId("switch-preset");
+    select.replaceChildren(...switchChoices().map(({ value, name }) => new Option(name, value)), new Option("직접 입력", "custom"));
+    if ([...select.options].some((option) => option.value === choice)) select.value = choice;
+    checkSwitchFields();
 }
 
 function switchTarget() {
     const choice = byId("switch-preset").value;
-    if (choice === "measured") return switchProfile?.exponent === measuredExponent ? switchProfile : null;
-    if (choice !== "custom") return switchPresets[Number(choice)] || null;
+    if (choice !== "custom") return switchChoices().find((entry) => entry.value === choice)?.curve || null;
     const [travel, rest, bottom] = ["switch-travel", "switch-rest", "switch-bottom"].map(byId);
     if (![travel, rest, bottom].every((field) => field.validity.valid)) return null;
-    return { travel: Math.round(travel.valueAsNumber * 1000), rest: rest.valueAsNumber, bottom: bottom.valueAsNumber, exponent: customExponent };
-}
-
-function setTravel(travel) {
-    travelRange = travel;
-    const limit = travel - actuationMargin;
-    byId("act").max = limit;
-    byId("act-value").max = String(limit / 1000);
-    byId("selected-travel").max = travel;
-    for (const { meter } of keys) meter.max = travel;
-    byId("travel-max").textContent = millimeters(travel);
-}
-
-function showSwitch(reply) {
-    const fields = reply.split(" ");
-    if (fields.length !== 5 || fields[0] !== "SWITCH") throw new Error("스위치 설정 응답을 읽지 못했습니다.");
-    const [travel, rest, bottom, exponent] = fields.slice(1).map(Number);
-    switchProfile = { travel, rest, bottom, exponent };
-    const measured = exponent === measuredExponent;
-    const measuredName = `측정 곡선 · ${millimeters(travel)}`;
-    measuredOption.hidden = measuredOption.disabled = !measured;
-    measuredOption.textContent = measured ? measuredName : "측정 곡선";
-    const preset = switchPresets.findIndex((entry) => sameSwitch(entry, switchProfile));
-    byId("switch-preset").value = measured ? "measured" : preset < 0 ? "custom" : String(preset);
-    byId("switch-travel").value = (travel / 1000).toFixed(travel % 10 ? 3 : 2);
-    if (exponent && !measured) {
-        byId("switch-rest").value = rest;
-        byId("switch-bottom").value = bottom;
-    }
-    checkSwitchFields();
-    const model = exponent ? `${rest}→${bottom} G` : "선형";
-    byId("switch-status").textContent = measured ? `현재: ${measuredName}` :
-        preset < 0 ? `현재: 직접 입력 · ${millimeters(travel)} · ${model}` : `현재: ${switchPresets[preset].name}`;
-    setTravel(travel);
-}
-
-function parseCurve(reply) {
-    const fields = reply.split(" ");
-    const values = fields.slice(1).map(Number);
-    if (fields[0] !== "CURVE" || values.length !== curvePoints + 1 || !values.every(Number.isInteger)) {
-        throw new Error("곡선 설정 응답을 읽지 못했습니다.");
-    }
-    return { travel: values[0], values: values.slice(1) };
-}
-
-// SWITCH and CURVE APPLY reply with the new switch. The firmware clamps every actuation point to the new travel,
-// so the keys are read back. Returns false when the connection changed meanwhile.
-async function switchApplied(current, reply) {
-    showSwitch(reply);
-    if (curveTable) curveTable = parseCurve(await current.send("CURVE"));
-    for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
-    if (link !== current) return false;
-    const limit = switchProfile.travel - actuationMargin;
-    for (const [index, draft] of drafts) {
-        draft.act = Math.min(draft.act, limit);
-        if (editFields().every((field) => draft[field] === configs[index][field])) drafts.delete(index);
-    }
-    indicator("save-status", "자동 저장 대기", "pending");
-    renderKeyEditor();
-    return true;
+    const model = { travel: Math.round(travel.valueAsNumber * 1000), rest: rest.valueAsNumber, bottom: bottom.valueAsNumber, exponent: customExponent };
+    return { travel: model.travel, values: modelValues(model) };
 }
 
 function checkSwitchFields() {
@@ -474,6 +510,65 @@ function checkSwitchFields() {
     const bottom = byId("switch-bottom");
     bottom.setCustomValidity(rest.valueAsNumber >= bottom.valueAsNumber ? "바닥 자속은 초기 자속보다 커야 합니다." : "");
     byId("switch-custom").hidden = byId("switch-preset").value !== "custom";
+    byId("preset-delete").hidden = !byId("switch-preset").value.startsWith("user:");
+}
+
+// A finished measurement, or the primary key's curve when no preset matches it, can be saved as a preset.
+function savableCurve() {
+    if (probeFlow?.table && !probeFlow.running) return { travel: probeFlow.travel, values: probeFlow.table };
+    if (!ready || !slots) return null;
+    const slot = slots[keySlot[selected]];
+    return switchChoices().some(({ curve }) => sameSlot(slotOf(curve), slot)) ? null : curveOfSlot(slot);
+}
+
+// Slider limits follow the shortest travel among the selected keys.
+function renderLimits() {
+    const limit = Math.min(...selectedKeys().map(travelOf)) - actuationMargin;
+    byId("act").max = limit;
+    byId("act-value").max = String(limit / 1000);
+    byId("selected-travel").max = travelOf(selected);
+    byId("travel-max").textContent = millimeters(travelOf(selected));
+    keys.forEach(({ meter }, index) => { meter.max = travelOf(index); });
+}
+
+function renderSwitch() {
+    const status = byId("switch-status");
+    if (!ready) status.textContent = "장치를 연결하면 키마다 쓰는 스위치를 읽습니다.";
+    else if (!slots) status.textContent = "키마다 스위치를 고르려면 업데이트에서 펌웨어를 0.8.0 이상으로 업데이트하세요.";
+    else {
+        const groups = new Map();
+        for (const index of selectedKeys()) {
+            const name = switchName(slots[keySlot[index]]);
+            groups.set(name, [...(groups.get(name) || []), keyNames[index]]);
+        }
+        status.textContent = groups.size === 1 ? `현재 · ${[...groups.keys()][0]}` :
+            `현재 · ${[...groups].map(([name, names]) => `${names.join(", ")}: ${name}`).join(" / ")}`;
+    }
+    byId("probe-name").textContent = keyNames[probeFlow?.running ? probeFlow.index : selected];
+}
+
+// Gives every key in `list` the curve: reuses a slot that already holds it, else rewrites a slot that only
+// keys in `list` use, else an unused one. The firmware refits actuation points to the new travel.
+async function assignSwitch(current, list, curve) {
+    const target = slotOf(curve);
+    const kept = new Set(keySlot.filter((slot, index) => !list.includes(index)));
+    let slot = slots.findIndex((entry) => sameSlot(entry, target));
+    if (slot < 0) {
+        slot = list.map((index) => keySlot[index]).find((candidate) => !kept.has(candidate)) ??
+            [...slots.keys()].find((candidate) => !kept.has(candidate)) ?? -1;
+        if (slot < 0) throw new Error("스위치는 최대 4종류까지 함께 쓸 수 있습니다. 다른 키의 스위치를 먼저 맞추세요.");
+        slots[slot] = parseSlot(await current.send(slotCommand(slot, target)), slot);
+    }
+    keySlot = parseKeySlots(await current.send(`KEYSW ${keySlot.map((value, index) => list.includes(index) ? slot : value).join(" ")}`));
+    for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
+    if (link !== current) return false;
+    for (const [index, draft] of drafts) {
+        draft.act = Math.min(draft.act, travelOf(index) - actuationMargin);
+        if (editFields().every((field) => draft[field] === configs[index][field])) drafts.delete(index);
+    }
+    indicator("save-status", "자동 저장 대기", "pending");
+    renderKeyEditor();
+    return true;
 }
 
 async function readKey(device, index) {
@@ -603,7 +698,8 @@ async function disconnect(text, tone = "idle") {
     }
     holdTracker = null;
     restRaws.length = 0;
-    curveTable = null;
+    slots = null;
+    keySlot = keyNames.map(() => 0);
     byId("probe-results").hidden = byId("probe-review").hidden = true;
     probeText(probeIdleText);
     telemetry = null;
@@ -611,9 +707,7 @@ async function disconnect(text, tone = "idle") {
     drafts.clear();
     ledSaved = null;
     for (const { button, meter } of keys) { button.dataset.pressed = "false"; meter.value = 0; }
-    switchProfile = null;
-    setTravel(3500);
-    byId("switch-status").textContent = "현재 스위치 설정을 읽는 중입니다.";
+    byId("probe-name").textContent = keyNames[selected];
     byId("format").value = "1";
     byId("pixels").value = "3";
     byId("brightness").value = "255";
@@ -671,17 +765,14 @@ function connectDevice(forcePicker = false, preferredDevice = null) {
             } catch (error) {
                 if (error.message !== "ERR COMMAND") throw error;
             }
-            try { showSwitch(await current.send("SWITCH")); }
-            catch (error) {
-                // Firmware before 0.7.5 has a fixed switch model; the preset form stays hidden.
+            try {
+                const read = [];
+                for (let index = 0; index < slotCount; ++index) read.push(parseSlot(await current.send(`SLOT ${index}`), index));
+                keySlot = parseKeySlots(await current.send("KEYSW"));
+                slots = read;
+            } catch (error) {
+                // Firmware before 0.8.0 has one switch for every key; the switch view asks for an update.
                 if (error.message !== "ERR COMMAND") throw error;
-            }
-            if (switchProfile) {
-                try { curveTable = parseCurve(await current.send("CURVE")); }
-                catch (error) {
-                    // Firmware before 0.7.7 cannot measure a curve; the measurement section stays hidden.
-                    if (error.message !== "ERR COMMAND") throw error;
-                }
             }
             for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
             showLed(await current.send("LEDGET"));
@@ -756,7 +847,7 @@ new MutationObserver(() => renderKeyEditor()).observe(document.body, { attribute
 byId("keys").addEventListener("submit", (event) => {
     event.preventDefault();
     const targets = selectedKeys().filter((index) => drafts.has(index)).map((index) => [index, drafts.get(index)]);
-    if (!targets.length || targets.some(([, draft]) => keyProblem(draft))) return;
+    if (!targets.length || targets.some(([index, draft]) => keyProblem(draft, travelOf(index)))) return;
     void run(async () => {
         const current = link;
         const applied = [];
@@ -1200,9 +1291,10 @@ function renderProbeResults(flow) {
     const rows = flow.depths.filter((depth) => flow.results.has(depth)).map((depth) => {
         const result = flow.results.get(depth);
         const row = document.createElement("tr");
-        const cells = result ? [millimeters(depth), `${(result.fraction * 100 / fullFraction).toFixed(1)}%`,
+        const percent = (fraction) => `${(fraction * 100 / fullFraction).toFixed(1)}%`;
+        const cells = result ? [millimeters(depth), percent(result.fraction), percent(result.spread),
             result.change === null ? "—" : String(result.change), String(result.noise)] :
-            [millimeters(depth), "건너뜀", "—", "—"];
+            [millimeters(depth), "건너뜀", "—", "—", "—"];
         row.append(...cells.map((text) => {
             const cell = document.createElement("td");
             cell.textContent = text;
@@ -1212,6 +1304,18 @@ function renderProbeResults(flow) {
     });
     byId("probe-rows").replaceChildren(...rows);
     byId("probe-results").hidden = !rows.length;
+}
+
+// Average of the presses at one depth; spread is the largest difference between them.
+function combineRounds(rounds) {
+    const fractions = rounds.map(({ fraction }) => fraction);
+    const changes = rounds.map(({ change }) => change);
+    return {
+        fraction: Math.round(fractions.reduce((sum, value) => sum + value, 0) / rounds.length),
+        spread: Math.max(...fractions) - Math.min(...fractions),
+        noise: Math.max(...rounds.map(({ noise }) => noise)),
+        change: changes.includes(null) ? null : Math.round(changes.reduce((sum, value) => sum + value, 0) / rounds.length)
+    };
 }
 
 // Sensor change (counts) the current curve expects at a depth. Hall sensors change least near the top, so the
@@ -1232,8 +1336,9 @@ async function probeChoose(flow, text, retry, skip) {
     return (await flowWait(flow, "choice")).type;
 }
 
-async function probeOnce(flow, depth, position) {
-    const step = `(${position + 1}/${flow.depths.length}) ${millimeters(depth)}`;
+async function probeOnce(flow, depth, position, round) {
+    const step = `(${position + 1}/${flow.depths.length}) ${millimeters(depth)}` +
+        (flow.repeats > 1 ? ` · ${round + 1}/${flow.repeats}회` : "");
     const texts = {
         press: [`${step} 게이지를 끼우고 끝까지 눌러 유지하세요.`, "pending"],
         release: [`${step} 키에서 손을 떼고 게이지를 끼운 뒤 다시 끝까지 누르세요.`, "pending"],
@@ -1270,31 +1375,31 @@ async function probeOnce(flow, depth, position) {
 
 async function probeSteps(flow) {
     for (const [position, depth] of flow.depths.entries()) {
-        for (;;) {
+        const rounds = [];
+        while (rounds.length < flow.repeats) {
             if (flow.cancelled) return false;
-            const result = await probeOnce(flow, depth, position);
+            const result = await probeOnce(flow, depth, position, rounds.length);
             if (result.stop) return false;
             if (!result.reason) {
-                flow.results.set(depth, result);
-                break;
+                rounds.push(result);
+                continue;
             }
             const choice = await probeChoose(flow, `${millimeters(depth)} 측정 실패 · ${result.reason}. ` +
                 "다시 측정을 누르고 게이지에 닿을 때까지 누른 채 움직이지 마세요.", "다시 측정", "이 깊이 건너뛰기");
-            if (choice === "skip") {
-                flow.results.set(depth, null);
-                break;
-            }
+            if (choice === "skip") break;
             if (choice !== "retry") return false;
         }
+        flow.results.set(depth, rounds.length === flow.repeats ? combineRounds(rounds) : null);
         renderProbeResults(flow);
     }
     return true;
 }
 
 async function probeMeasure() {
-    if (!ready || busy || fullCal || probeFlow || calibration || telemetry?.rest || telemetry?.bottom || !curveTable) return;
+    if (!ready || busy || fullCal || probeFlow || calibration || telemetry?.rest || telemetry?.bottom || !slots) return;
     const index = selected;
-    const travel = curveTable.travel;
+    const previous = curveOfSlot(slots[keySlot[index]]);
+    const travel = previous.travel;
     if (!configs[index]?.span) {
         probeText(`${keyNames[index]} 키는 아직 보정하지 않았습니다. 먼저 전체 보정을 하세요.`, "error");
         return;
@@ -1308,8 +1413,13 @@ async function probeMeasure() {
         probeText(`깊이는 0보다 크고 이동 거리 ${millimeters(travel)}보다 작은 mm 값을 쉼표로 구분해 입력하세요.`, "error");
         return;
     }
+    const repeats = byId("probe-repeats").valueAsNumber;
+    if (!Number.isInteger(repeats) || repeats < 1 || repeats > 5) {
+        probeText("측정 횟수는 1~5회로 입력하세요.", "error");
+        return;
+    }
     const flow = {
-        link, index, travel, depths, span: configs[index].span, previous: curveTable, results: new Map(),
+        link, index, travel, depths, repeats, span: configs[index].span, previous, results: new Map(),
         table: null, running: true, cancelled: false, wait: null, choice: null
     };
     probeFlow = flow;
@@ -1328,7 +1438,7 @@ async function probeMeasure() {
         probeFlow = null;
         byId("probe-results").hidden = true;
         const [text, tone] = outcome instanceof Error ? [`곡선 측정 중단 · ${outcome.message}`, "error"] :
-            outcome ? ["측정한 깊이가 없어 곡선을 만들지 않았습니다.", "error"] : ["곡선 측정을 취소했습니다. 장치의 곡선은 바뀌지 않았습니다.", "pending"];
+            outcome ? ["측정한 깊이가 없어 곡선을 만들지 않았습니다.", "error"] : ["곡선 측정을 취소했습니다.", "pending"];
         probeText(text, tone);
         message(text, tone);
     } else {
@@ -1337,39 +1447,16 @@ async function probeMeasure() {
         const advice = noiseAdvice(points, flow.table, flow.span);
         byId("probe-advice").textContent = `노이즈 기준 권장 최소 RT 감도 ≈ ${(advice / 1000).toFixed(2)} mm`;
         byId("probe-review").hidden = false;
-        probeText(`측정 완료 · ${points.length}개 깊이. 그래프를 확인한 뒤 측정 곡선 적용을 누르세요.`, "ok");
-        message("곡선 측정을 마쳤습니다. 결과를 확인하고 적용하세요.", "ok");
+        byId("preset-name").value = `측정 곡선 ${userSwitches.length + 1}`;
+        probeText(`측정 완료 · ${points.length}개 깊이. 그래프를 확인한 뒤 이름을 정해 프리셋으로 저장하세요.`, "ok");
+        message("곡선 측정을 마쳤습니다. 프리셋으로 저장한 뒤 원하는 키에 적용하세요.", "ok");
     }
     renderKeyEditor();
-}
-
-function probeApply() {
-    const flow = probeFlow;
-    if (!flow?.table || flow.running) return;
-    void run(async () => {
-        const current = link;
-        try {
-            for (let start = 0; start < curvePoints; start += 5) {
-                const chunk = flow.table.slice(start, start + 5);
-                const staged = await current.send(`CURVE ${start} ${chunk.join(" ")}`);
-                if (staged !== `CURVE STAGED ${start} ${chunk.length}`) throw new Error("곡선 전송 응답을 확인하지 못했습니다.");
-            }
-            const reply = await current.send(`CURVE APPLY ${flow.travel}`);
-            if (link !== current || !(await switchApplied(current, reply))) return;
-        } catch (error) {
-            if (link === current) probeText(`측정 곡선 적용 실패 · ${errorText[error.message] || error.message}`, "error");
-            throw error;
-        }
-        if (probeFlow === flow) probeFlow = null;
-        probeText(`측정 곡선을 적용했습니다 · ${millimeters(flow.travel)}.`, "ok");
-        message("측정 곡선을 적용했습니다.", "ok");
-    });
 }
 
 byId("probe-start").addEventListener("click", () => void probeMeasure());
 byId("probe-retry").addEventListener("click", () => flowNotify(probeFlow, "choice", { type: "retry" }));
 byId("probe-skip").addEventListener("click", () => flowNotify(probeFlow, "choice", { type: "skip" }));
-byId("probe-apply").addEventListener("click", probeApply);
 byId("probe-cancel").addEventListener("click", () => {
     const flow = probeFlow;
     if (!flow) return;
@@ -1381,30 +1468,55 @@ byId("probe-cancel").addEventListener("click", () => {
     }
     probeFlow = null;
     byId("probe-results").hidden = byId("probe-review").hidden = true;
-    probeText("측정 결과를 적용하지 않았습니다. 장치의 곡선은 바뀌지 않았습니다.");
-    updateControls();
+    probeText("측정 결과를 저장하지 않았습니다.");
+    renderKeyEditor();
 });
-// Enter in the depth list must not submit the switch preset form around it.
-byId("probe-depths").addEventListener("keydown", (event) => {
+// Enter in the text fields must not submit the switch form around them.
+for (const id of ["probe-depths", "probe-repeats", "preset-name"]) byId(id).addEventListener("keydown", (event) => {
     if (event.key === "Enter") event.preventDefault();
 });
-
-const measuredOption = new Option("측정 곡선", "measured");
-measuredOption.hidden = measuredOption.disabled = true;
-byId("switch-preset").append(...switchPresets.map(({ name }, index) => new Option(name, index)), measuredOption, new Option("직접 입력", "custom"));
+byId("preset-name").addEventListener("input", updateControls);
+byId("preset-save").addEventListener("click", () => {
+    const curve = savableCurve();
+    const name = byId("preset-name").value.trim();
+    if (!curve || !name) return;
+    const measured = Boolean(probeFlow?.table);
+    userSwitches.push({ name, travel: curve.travel, values: curve.values });
+    localStorage.setItem(presetStoreKey, JSON.stringify(userSwitches));
+    if (measured) {
+        probeFlow = null;
+        byId("probe-results").hidden = byId("probe-review").hidden = true;
+        probeText(`'${name}' 프리셋으로 저장했습니다.`, "ok");
+    }
+    byId("preset-name").value = "";
+    fillSwitchOptions(`user:${userSwitches.length - 1}`);
+    message(`'${name}' 프리셋을 이 브라우저에 저장했습니다. 키를 고르고 선택한 키에 적용을 누르세요.`, "ok");
+    renderKeyEditor();
+});
+byId("preset-delete").addEventListener("click", () => {
+    const choice = byId("switch-preset").value;
+    if (!choice.startsWith("user:")) return;
+    const [removed] = userSwitches.splice(Number(choice.slice(5)), 1);
+    localStorage.setItem(presetStoreKey, JSON.stringify(userSwitches));
+    fillSwitchOptions("builtin:0");
+    message(`'${removed.name}' 프리셋을 삭제했습니다. 이미 적용한 키의 곡선은 그대로입니다.`);
+    renderKeyEditor();
+});
 for (const id of ["switch-preset", "switch-travel", "switch-rest", "switch-bottom"]) byId(id).addEventListener("input", () => {
     checkSwitchFields();
     updateControls();
 });
 byId("switch").addEventListener("submit", (event) => {
     event.preventDefault();
-    const target = switchTarget();
-    if (!target || !switchProfile) return;
+    const curve = switchTarget();
+    const list = selectedKeys();
+    if (!curve || !slots) return;
     void run(async () => {
         const current = link;
-        const reply = await current.send(`SWITCH ${target.travel} ${target.rest} ${target.bottom} ${target.exponent}`);
-        if (link !== current || !(await switchApplied(current, reply))) return;
-        message("스위치 프리셋을 적용했습니다. 센서 보정에서 전체 보정을 다시 하는 것을 권장합니다.", "ok");
+        if (!(await assignSwitch(current, list, curve))) return;
+        message(`${list.length === keyNames.length ? "모든 키" : list.map((index) => keyNames[index]).join(", ")}에 스위치를 적용했습니다. ` +
+            "센서 보정에서 전체 보정을 다시 하는 것을 권장합니다.", "ok");
     });
 });
+fillSwitchOptions("builtin:0");
 renderKeyEditor();

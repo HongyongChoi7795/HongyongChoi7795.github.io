@@ -19,6 +19,7 @@ a { color: var(--accent); }
 /* Views: an element shows only when its data-for lists the current view. */
 body[data-view="keys"] [data-for]:not([data-for~="keys"]),
 body[data-view="calibration"] [data-for]:not([data-for~="calibration"]),
+body[data-view="switch"] [data-for]:not([data-for~="switch"]),
 body[data-view="led"] [data-for]:not([data-for~="led"]),
 body[data-view="firmware"] [data-for]:not([data-for~="firmware"]) { display: none; }
 
@@ -158,6 +159,10 @@ output { color: var(--accent); font: 700 .88rem ui-monospace, monospace; white-s
 .probe p { font-size: .84rem; }
 .probe-key b { color: var(--fg); font-weight: 600; }
 .probe-depths { display: grid; gap: .4rem; }
+.probe-repeats { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.preset-save { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .6rem; margin-top: 1rem; }
+.preset-save label { display: grid; gap: .4rem; font-size: .86rem; }
+.preset-save input { min-width: 0; padding: .55rem .7rem; border: 0; border-radius: .6rem; background: var(--control); color: var(--fg); font: inherit; }
 .probe-depths input {
   min-width: 0; padding: .55rem .7rem; border: 0; border-radius: .6rem;
   background: var(--control); color: var(--accent); font: 700 .86rem ui-monospace, monospace;
