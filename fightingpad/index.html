@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fighting Pad · Pico 2 버튼 설정</title>
-  <link rel="stylesheet" href="style.css?v=1">
-  <link rel="stylesheet" href="../theme.css?v=2">
+  <script src="../theme.js?v=1"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="protocol.js?v=1"></script>
   <script defer src="device.js?v=1"></script>
   <script defer src="keypicker.js?v=1"></script>
@@ -20,6 +21,7 @@
       <p>Pico 2 버튼 설정 · 버튼 위치를 선택한 뒤 화면 키보드에서 키를 고르거나 콤보를 연결하세요.</p>
     </div>
     <div class="connection">
+      <button id="theme-toggle" type="button"></button>
       <span id="connection-state" class="state" data-tone="idle">연결 안 됨</span>
       <select id="known-devices" aria-label="연결 허용된 Pico 2 장치" hidden></select>
       <button id="add-device" type="button">장치 추가</button>

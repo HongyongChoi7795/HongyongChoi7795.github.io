@@ -51,7 +51,7 @@ const keys = keyNames.map((name, index) => {
     button.className = "keycap";
     button.style.gridColumn = keySlots[index];
     button.style.gridRow = index === 4 || index === 5 ? 2 : 1;
-    button.setAttribute("aria-label", `A${index} ${name}`);
+    button.setAttribute("aria-label", name);
     const label = document.createElement("span");
     label.textContent = name;
     const detail = document.createElement("small");
@@ -117,7 +117,6 @@ function renderKeyEditor() {
     const saved = configs[selected];
     const draft = drafts.get(selected);
     const config = draft || saved || defaultKey;
-    byId("selected-channel").textContent = byId("selected-key-label").textContent = `A${selected}`;
     byId("selected-name").textContent = keyNames[selected];
     byId("key-status").textContent = !ready ? "장치를 연결하면 선택한 키의 설정을 읽습니다." :
         draft ? "아직 적용하지 않은 변경이 있습니다." :
@@ -135,7 +134,7 @@ function renderKeyEditor() {
     keys.forEach(({ button, detail }, index) => {
         button.setAttribute("aria-pressed", String(index === selected));
         button.dataset.draft = String(drafts.has(index));
-        detail.textContent = `A${index}${configs[index]?.enabled ? " · RT" : ""}`;
+        detail.textContent = configs[index]?.enabled ? "RT" : "";
     });
     renderTravel();
     updateControls();
@@ -194,7 +193,7 @@ async function run(action) {
 async function readKey(device, index) {
     const fields = (await device.send(`GET ${index}`)).split(" ");
     if (fields.length !== 7 || fields[0] !== "CFG" || Number(fields[1]) !== index) {
-        throw new Error(`A${index} 키 설정을 읽지 못했습니다.`);
+        throw new Error(`${keyNames[index]} 키 설정을 읽지 못했습니다.`);
     }
     const [enabled, act, down, up, span] = fields.slice(2).map(Number);
     return { enabled: enabled === 1, act, down, up, span };
@@ -268,7 +267,7 @@ function onDeviceEvent(payload) {
         const index = Number(fields[1]);
         if (configs[index]) configs[index].span = Number(fields[2]);
         calibration = null;
-        byId("calibration-status").textContent = `A${index} 끝점 측정 완료. 래피드 트리거를 켤 수 있습니다.`;
+        byId("calibration-status").textContent = `${keyNames[index]} 끝점 측정 완료. 래피드 트리거를 켤 수 있습니다.`;
         renderKeyEditor();
     }
     if (fields[0] === "CAL_ERROR") {
@@ -422,7 +421,7 @@ byId("keys").addEventListener("submit", (event) => {
         configs[index] = { ...configs[index], ...draft };
         drafts.delete(index);
         indicator("save-status", "자동 저장 대기", "pending");
-        message(`A${index} 키에 적용했습니다. 키를 놓으면 자동으로 저장합니다.`, "ok");
+        message(`${keyNames[index]} 키에 적용했습니다. 키를 놓으면 자동으로 저장합니다.`, "ok");
         renderKeyEditor();
     });
 });
@@ -468,7 +467,7 @@ byId("bottom").addEventListener("click", () => {
     void run(async () => {
         await link.send(`BOTTOM ${index}`);
         calibration = "bottom";
-        byId("calibration-status").textContent = `A${index} 키를 끝까지 누른 채 2초간 유지하세요.`;
+        byId("calibration-status").textContent = `${keyNames[index]} 키를 끝까지 누른 채 2초간 유지하세요.`;
     });
 });
 byId("save").addEventListener("click", () => run(async () => {

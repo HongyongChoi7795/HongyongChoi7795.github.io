@@ -1,12 +1,14 @@
-/* Shared clean look. Load after the page stylesheet; each page keeps its own --accent. */
+/* Shared clean look. Load after the page stylesheet; each page keeps its own --accent (dark) and --accent-light. */
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   background: #000;
+  --fg: #f5f5f7;
   --surface: #1c1c1e;
   --control: #2c2c2e;
   --line: rgb(255 255 255 / .08);
   --muted: #98989d;
+  --hover-line: rgb(255 255 255 / .28);
 }
 body { min-height: 100vh; background: #000; }
 h1 { font-weight: 700; letter-spacing: -.035em; }
@@ -24,3 +26,57 @@ button { transition: background-color .15s, opacity .15s; }
 button.primary { font-weight: 600; border-radius: 980px; }
 button.primary:hover:not(:disabled) { background: var(--accent); opacity: .85; }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+#theme-toggle { min-height: 2.25rem; padding: .4rem .9rem; border-radius: 980px; background: var(--control); color: var(--fg); font-size: .85rem; font-weight: 500; }
+
+/* Light theme */
+:root[data-theme="light"] {
+  color-scheme: light;
+  color: #1d1d1f;
+  background: #f5f5f7;
+  --fg: #1d1d1f;
+  --surface: #fff;
+  --control: #e8e8ed;
+  --line: rgb(0 0 0 / .08);
+  --muted: #6e6e73;
+  --hover-line: rgb(0 0 0 / .22);
+  --accent: var(--accent-light, #0071e3);
+  --accent-ink: #fff;
+  --green: #1f9d55;
+  --amber: #b26a00;
+  --red: #d70015;
+}
+:root[data-theme="light"] body { background: #f5f5f7; }
+:root[data-theme="light"] button:hover:not(:disabled) { background: #dcdce1; }
+:root[data-theme="light"] button.primary { color: #fff; }
+:root[data-theme="light"] button.primary:hover:not(:disabled) { background: var(--accent); }
+:root[data-theme="light"] :is(.deck, .board-frame, .keyboard, .extra-keys, .steps-wrap) { background: #f5f5f7; border-color: var(--line); }
+:root[data-theme="light"] :is(.toggle-row, .number-field input) { background: #f5f5f7; }
+:root[data-theme="light"] .number-field input { border-color: #d2d2d7; }
+:root[data-theme="light"] progress, :root[data-theme="light"] progress::-webkit-progress-bar { background: #e5e5ea; }
+:root[data-theme="light"] .channel { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+:root[data-theme="light"] .calibration-buttons button span { background: color-mix(in srgb, var(--accent) 15%, #fff); }
+/* DJMAX keycaps */
+:root[data-theme="light"] .keycap { background: #fff; border-color: #d2d2d7; }
+:root[data-theme="light"] .keycap[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, #fff); border-color: var(--accent); }
+:root[data-theme="light"] .keycap[data-pressed="true"] { background: #d8f5e3; color: #0b3d22; }
+:root[data-theme="light"] .keycap[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, #fff); }
+:root[data-theme="light"] .keycap[data-pressed="true"]:hover:not(:disabled) { background: #c6efd6; }
+/* Fighting Pad board and dialogs */
+:root[data-theme="light"] .board { background: #e8eef0; border-color: #b7c8cd; }
+:root[data-theme="light"] .pad { background: #fff; border-color: #9fb8bf; color: #1d1d1f; }
+:root[data-theme="light"] .pad[data-linked="true"] { background: #cfeee9; }
+:root[data-theme="light"] .pad[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="light"] .pad[data-held="true"] { background: #30d158; color: #fff; }
+:root[data-theme="light"] .board .pad:hover:not(:disabled) { background: #f0f4f5; }
+:root[data-theme="light"] .board .pad[data-linked="true"]:hover:not(:disabled) { background: #bfe8e1; }
+:root[data-theme="light"] .board .pad[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+:root[data-theme="light"] .board .pad[data-held="true"]:hover:not(:disabled) { background: #4cd471; }
+:root[data-theme="light"] .fw-steps { background: #fff8e6; border-color: #f0d9a0; }
+:root[data-theme="light"] .fw-steps p { color: #6b4e00; }
+:root[data-theme="light"] .help strong { color: #1d1d1f; }
+:root[data-theme="light"] .dialog::backdrop { background: rgb(0 0 0 / .3); }
+:root[data-theme="light"] .cap { background: #fff; border-color: #d2d2d7; }
+:root[data-theme="light"] .cap[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #fff; }
+:root[data-theme="light"] .steps th { background: #f5f5f7; }
+:root[data-theme="light"] .steps td { border-top-color: var(--line); }
+:root[data-theme="light"] .steps tbody tr[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 15%, #fff); }

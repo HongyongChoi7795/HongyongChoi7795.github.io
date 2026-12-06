@@ -4,27 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DJMAX GEN2 · USB 설정</title>
-  <link rel="stylesheet" href="style.css?v=4">
-  <link rel="stylesheet" href="../theme.css?v=2">
+  <script src="../theme.js?v=1"></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js"></script>
-  <script defer src="app.js?v=7"></script>
+  <script defer src="app.js?v=8"></script>
   <script defer src="firmware-update.js?v=3"></script>
+  <script defer src="views.js?v=1"></script>
 </head>
-<body>
-<main class="shell">
-  <header class="app-header">
-    <div class="brand">
-      <h1>DJMAX <span>GEN2</span></h1>
-      <p>USB 컨트롤러 설정</p>
-    </div>
+<body data-view="keys">
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="back" href="../" aria-label="홈으로">‹</a>
+    <h1>DJMAX <span>GEN2</span></h1>
     <div class="connection">
       <span id="connection-state" class="state" data-tone="idle">연결 안 됨</span>
       <select id="known-devices" aria-label="연결 허용된 DJMAX 장치" hidden></select>
       <button id="add-device" type="button" hidden>장치 추가</button>
       <button id="connect" type="button" class="primary">HID 장치 연결</button>
+      <button id="theme-toggle" type="button"></button>
     </div>
-  </header>
+  </div>
+</header>
 
+<main class="shell">
   <div class="status-bar">
     <p id="status" role="status">USB 컨트롤러를 연결한 뒤 HID 장치 연결을 누르세요.</p>
     <div class="save-controls">
@@ -34,81 +37,81 @@
     </div>
   </div>
 
-  <div class="workspace">
-    <div class="stack">
-      <section class="panel board-panel" aria-labelledby="board-heading">
-        <div class="panel-heading">
-          <div>
-            <h2 id="board-heading">키 배치</h2>
-            <p>키를 선택해 눌림 상태와 설정을 확인하세요.</p>
-          </div>
-        </div>
-        <div class="deck">
-          <div class="hand-labels" aria-hidden="true"><span>왼손</span><span>오른손</span></div>
-          <div id="live" class="key-grid" role="group" aria-label="디맥콘 키 선택"></div>
-        </div>
-        <div class="travel">
-          <div class="travel-heading">
-            <div><span id="selected-channel" class="channel">A0</span><strong id="selected-name">L Shift</strong></div>
-            <output id="travel-value" for="selected-travel" aria-live="off">— mm</output>
-          </div>
-          <div class="travel-track">
-            <progress id="selected-travel" max="3500" value="0" aria-label="선택한 키의 입력 깊이"></progress>
-            <span id="act-marker" class="act-marker" hidden aria-hidden="true"></span>
-          </div>
-          <div class="travel-labels"><span>0 mm</span><span id="travel-note">연결 대기</span><span>3.5 mm</span></div>
-        </div>
-      </section>
+  <div class="view-title">
+    <h2 data-for="keys">래피드 트리거</h2>
+    <h2 data-for="calibration">센서 보정</h2>
+    <h2 data-for="led">LED</h2>
+    <h2 data-for="firmware">펌웨어</h2>
+  </div>
 
-      <section class="panel" aria-labelledby="calibration-heading">
-        <div class="panel-heading">
-          <div><h2 id="calibration-heading">센서 보정</h2><p id="calibration-status" role="status">모든 키를 놓은 위치부터 측정하세요.</p></div>
+  <div class="view-grid">
+    <section class="panel board-panel" data-for="keys calibration" aria-label="키 선택">
+      <div class="deck">
+        <div class="hand-labels" aria-hidden="true"><span>왼손</span><span>오른손</span></div>
+        <div id="live" class="key-grid" role="group" aria-label="디맥콘 키 선택"></div>
+      </div>
+      <div class="travel">
+        <div class="travel-heading">
+          <div><strong id="selected-name">L Shift</strong></div>
+          <output id="travel-value" for="selected-travel" aria-live="off">— mm</output>
         </div>
-        <fieldset id="calibration-controls" class="calibration-buttons" disabled>
-          <button id="rest" type="button"><span aria-hidden="true">1</span> 놓은 위치 측정</button>
-          <button id="bottom" type="button"><span aria-hidden="true">2</span> 선택 키 끝점 측정</button>
-        </fieldset>
-      </section>
-    </div>
-
-    <div class="stack">
-      <form id="keys" class="panel">
-        <div class="panel-heading">
-          <div><h2>래피드 트리거</h2><p id="key-status">장치를 연결하면 선택한 키의 설정을 읽습니다.</p></div>
-          <span id="selected-key-label" class="channel">A0</span>
+        <div class="travel-track">
+          <progress id="selected-travel" max="3500" value="0" aria-label="선택한 키의 입력 깊이"></progress>
+          <span id="act-marker" class="act-marker" hidden aria-hidden="true"></span>
         </div>
-        <fieldset id="key-controls" disabled>
-          <label class="toggle-row">
-            <span>래피드 트리거 켜기</span>
-            <input id="enabled" type="checkbox" role="switch">
-          </label>
-          <div class="sliders">
-            <div class="slider">
-              <div><label for="act">최초 작동점</label><span class="number-field"><input id="act-value" type="number" aria-label="최초 작동점 값 (mm)" min="0.2" max="3.3" step="0.001" value="1.50" required><span aria-hidden="true">mm</span></span></div>
-              <input id="act" type="range" min="200" max="3300" value="1500">
-            </div>
-            <div class="slider">
-              <div><label for="down">다시 누를 때 필요한 이동</label><span class="number-field"><input id="down-value" type="number" aria-label="재입력 이동 값 (mm)" min="0.1" max="1.5" step="0.001" value="0.20" required><span aria-hidden="true">mm</span></span></div>
-              <input id="down" type="range" min="100" max="1500" value="200">
-            </div>
-            <div class="slider">
-              <div><label for="up">해제할 때 필요한 이동</label><span class="number-field"><input id="up-value" type="number" aria-label="해제 이동 값 (mm)" min="0.1" max="1.5" step="0.001" value="0.20" required><span aria-hidden="true">mm</span></span></div>
-              <input id="up" type="range" min="100" max="1500" value="200">
-            </div>
-          </div>
-          <div class="presets" role="group" aria-label="재입력과 해제 이동 프리셋">
-            <button type="button" data-preset="100" aria-pressed="false">민감 <small>0.1</small></button>
-            <button type="button" data-preset="200" aria-pressed="true">균형 <small>0.2</small></button>
-            <button type="button" data-preset="300" aria-pressed="false">안정 <small>0.3</small></button>
-          </div>
-          <button id="apply-key" class="primary panel-action" type="submit" disabled>키 설정 적용</button>
-        </fieldset>
-      </form>
+        <div class="travel-labels"><span>0 mm</span><span id="travel-note">연결 대기</span><span>3.5 mm</span></div>
+      </div>
+    </section>
 
+    <form id="keys" class="panel" data-for="keys">
+      <div class="panel-heading">
+        <p id="key-status">장치를 연결하면 선택한 키의 설정을 읽습니다.</p>
+      </div>
+      <fieldset id="key-controls" disabled>
+        <label class="toggle-row">
+          <span>래피드 트리거 켜기</span>
+          <input id="enabled" type="checkbox" role="switch">
+        </label>
+        <div class="sliders">
+          <div class="slider">
+            <div><label for="act">최초 작동점</label><span class="number-field"><input id="act-value" type="number" aria-label="최초 작동점 값 (mm)" min="0.2" max="3.3" step="0.001" value="1.50" required><span aria-hidden="true">mm</span></span></div>
+            <input id="act" type="range" min="200" max="3300" value="1500">
+          </div>
+          <div class="slider">
+            <div><label for="down">다시 누를 때 필요한 이동</label><span class="number-field"><input id="down-value" type="number" aria-label="재입력 이동 값 (mm)" min="0.1" max="1.5" step="0.001" value="0.20" required><span aria-hidden="true">mm</span></span></div>
+            <input id="down" type="range" min="100" max="1500" value="200">
+          </div>
+          <div class="slider">
+            <div><label for="up">해제할 때 필요한 이동</label><span class="number-field"><input id="up-value" type="number" aria-label="해제 이동 값 (mm)" min="0.1" max="1.5" step="0.001" value="0.20" required><span aria-hidden="true">mm</span></span></div>
+            <input id="up" type="range" min="100" max="1500" value="200">
+          </div>
+        </div>
+        <div class="presets" role="group" aria-label="재입력과 해제 이동 프리셋">
+          <button type="button" data-preset="100" aria-pressed="false">민감 <small>0.1</small></button>
+          <button type="button" data-preset="200" aria-pressed="true">균형 <small>0.2</small></button>
+          <button type="button" data-preset="300" aria-pressed="false">안정 <small>0.3</small></button>
+        </div>
+        <button id="apply-key" class="primary panel-action" type="submit" disabled>키 설정 적용</button>
+      </fieldset>
+    </form>
+
+    <section class="panel" data-for="calibration" aria-labelledby="calibration-heading">
+      <h3 id="calibration-heading" class="visually-hidden">센서 보정</h3>
+      <p id="calibration-status" role="status">모든 키를 놓은 위치부터 측정하세요.</p>
+      <fieldset id="calibration-controls" class="calibration-buttons" disabled>
+        <button id="rest" type="button"><span aria-hidden="true">1</span> 놓은 위치 측정</button>
+        <button id="bottom" type="button"><span aria-hidden="true">2</span> 선택 키 끝점 측정</button>
+      </fieldset>
+      <ol class="guide">
+        <li>모든 키에서 손을 떼고 <b>놓은 위치 측정</b>을 누릅니다.</li>
+        <li>왼쪽에서 키를 고르고, 그 키를 끝까지 누른 채 <b>선택 키 끝점 측정</b>을 누릅니다.</li>
+        <li>다른 키도 같은 방법으로 측정한 뒤 <b>지금 저장</b>을 누릅니다.</li>
+      </ol>
+    </section>
+
+    <div class="single" data-for="led">
       <form id="led" class="panel" hidden>
-        <div class="panel-heading">
-          <div><h2>LED</h2><p id="led-status">LED 모듈 상태를 확인하려면 장치를 연결하세요.</p></div>
-        </div>
+        <p id="led-status">LED 모듈 상태를 확인하려면 장치를 연결하세요.</p>
         <fieldset id="led-controls" disabled>
           <div class="selects">
             <label for="format">종류 <select id="format"><option value="0">RGB</option><option value="1" selected>RGBW</option></select></label>
@@ -118,23 +121,44 @@
             <div><label for="brightness">밝기</label><span class="number-field"><input id="brightness-exact" type="number" aria-label="밝기 값 (0~255)" min="0" max="255" value="255" required><output id="brightness-value" for="brightness" aria-live="off">100%</output></span></div>
             <input id="brightness" type="range" min="0" max="255" value="255">
           </div>
-          <button id="apply-led" class="panel-action" type="submit" disabled>LED 설정 적용</button>
+          <button id="apply-led" class="primary panel-action" type="submit" disabled>LED 설정 적용</button>
         </fieldset>
       </form>
     </div>
+
+    <section class="panel single" data-for="firmware" aria-labelledby="firmware-heading">
+      <h3 id="firmware-heading">Teensy 펌웨어</h3>
+      <p id="firmware-status" role="status">최신 버전을 확인하는 중입니다.</p>
+      <div class="firmware-actions">
+        <button id="firmware-prepare" type="button" class="primary" disabled>업데이트</button>
+        <button id="firmware-flash" type="button" class="primary" hidden>Teensy 선택 및 설치</button>
+        <button id="firmware-cancel" type="button" hidden>취소</button>
+      </div>
+      <div class="downloads">
+        <a href="firmware/DJMAX_GEN2_Teensy_v0.7.4_Companion.dmgfw" download>PC 앱용 Teensy 0.7.4 패키지</a>
+        <a href="firmware/DJMAX_GEN2_v0.7.0.dmgfw" download>기존 0.7.0 패키지 다운로드</a>
+      </div>
+    </section>
   </div>
-  <section class="panel firmware-panel" aria-labelledby="firmware-heading">
-    <div class="panel-heading">
-      <div><h2 id="firmware-heading">Teensy 펌웨어</h2><p id="firmware-status" role="status">최신 버전을 확인하는 중입니다.</p></div>
-    </div>
-    <div class="firmware-actions">
-      <button id="firmware-prepare" type="button" disabled>업데이트</button>
-      <button id="firmware-flash" type="button" class="primary" hidden>Teensy 선택 및 설치</button>
-      <button id="firmware-cancel" type="button" hidden>취소</button>
-      <a href="firmware/DJMAX_GEN2_Teensy_v0.7.4_Companion.dmgfw" download>PC 앱용 Teensy 0.7.4 패키지</a>
-      <a href="firmware/DJMAX_GEN2_v0.7.0.dmgfw" download>기존 0.7.0 패키지 다운로드</a>
-    </div>
-  </section>
 </main>
+
+<nav class="dock" aria-label="설정 화면">
+  <button type="button" data-view="keys">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h2M11 10h2M15 10h2M8 14h8"/></svg>
+    <span>래피드 트리거</span>
+  </button>
+  <button type="button" data-view="calibration">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    <span>센서 보정</span>
+  </button>
+  <button type="button" data-view="led" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>
+    <span>LED</span>
+  </button>
+  <button type="button" data-view="firmware">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+    <span>펌웨어</span>
+  </button>
+</nav>
 </body>
 </html>

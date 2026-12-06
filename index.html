@@ -4,17 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>컨트롤러 웹 설정기</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");</script>
+  <script src="theme.js?v=1"></script>
   <script defer src="devices.js?v=7"></script>
   <style>
-    :root { color-scheme: dark; --fg: #f5f5f7; color: var(--fg); --accent: #2997ff; --hover-line: rgb(255 255 255 / .28); }
-    :root[data-theme="light"] {
-      color-scheme: light; --fg: #1d1d1f; --accent: #0071e3; background: #f5f5f7;
-      --surface: #fff; --control: #e8e8ed; --line: rgb(0 0 0 / .08); --muted: #6e6e73; --hover-line: rgb(0 0 0 / .22);
-    }
-    :root[data-theme="light"] body { background: #f5f5f7; }
+    :root { color-scheme: dark; --fg: #f5f5f7; color: var(--fg); --accent: #2997ff; }
     :root[data-theme="light"] #catalog a { --card: var(--accent) !important; }
-    #theme-toggle { position: absolute; top: 1rem; right: clamp(1rem, 4vw, 2rem); min-height: 2.25rem; padding: .4rem .9rem; border-radius: 980px; background: var(--control); color: var(--fg); font-size: .85rem; }
+    #theme-toggle { position: absolute; top: 1rem; right: clamp(1rem, 4vw, 2rem); }
     * { box-sizing: border-box; }
     body { margin: 0; }
     main { max-width: 61rem; padding: 0 clamp(1.25rem, 5vw, 2.5rem) 5rem; margin: 0 auto; }
@@ -70,21 +65,10 @@
     #catalog a:hover span { text-decoration: underline; }
     @media (prefers-reduced-motion: reduce) { #catalog a { transition: none; } #catalog a:hover { transform: none; } }
   </style>
-  <link rel="stylesheet" href="theme.css?v=2">
+  <link rel="stylesheet" href="theme.css?v=3">
 </head>
 <body>
 <button id="theme-toggle" type="button"></button>
-<script>
-  const themeToggle = document.getElementById("theme-toggle");
-  const showTheme = () => themeToggle.textContent = document.documentElement.dataset.theme === "light" ? "다크 모드" : "라이트 모드";
-  themeToggle.addEventListener("click", () => {
-    const theme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("theme", theme);
-    showTheme();
-  });
-  showTheme();
-</script>
 <main>
   <header class="hero">
     <div>
