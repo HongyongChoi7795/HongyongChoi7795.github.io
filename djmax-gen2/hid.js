@@ -1,3 +1,5 @@
+// Public product name. Internal names (DJMAX Con Gen2, file names, USB ids) stay as they are.
+const productName = "디맥콘테스트중";
 const djmaxHidFilter = { vendorId: 0xcafe, productId: 0x4031, usagePage: 0xffab, usage: 0x0200 };
 const reportSize = 64;
 const payloadSize = reportSize - 1;

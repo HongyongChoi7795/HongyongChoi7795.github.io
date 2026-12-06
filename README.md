@@ -2,5 +2,5 @@
 
 ## 웹 설정기
 
-- [디맥콘 Gen2 웹 설정기](./djmax-gen2/)
+- [디맥콘테스트중 웹 설정기](./djmax-gen2/)
 - [Fighting Pad (Pico 2 GPIO) 웹 설정기](./fightingpad/)

@@ -19,7 +19,7 @@ function showFirmwareVersion() {
     if (!latestFirmware || deactivatingForUpdate) return;
     prepareUpdate.disabled = !navigator.hid;
     if (!firmwareVersion) {
-        firmwareStatus.textContent = `최신 ${latestFirmware.version}. 현재 버전은 Teensy를 연결하면 확인할 수 있습니다.`;
+        firmwareStatus.textContent = `최신 ${latestFirmware.version}. 현재 버전은 ${productName}을 연결하면 확인할 수 있습니다.`;
         return;
     }
     const comparison = compareFirmwareVersions(firmwareVersion, latestFirmware.version);
@@ -44,7 +44,7 @@ function parseTeensyHex(source) {
         if (type === 0) {
             const start = base + address - flashBase;
             if (start < 0 || start + length > flashLimit || address + length > 65536) {
-                throw new Error("Teensy 4.0 플래시 범위를 벗어난 HEX입니다.");
+                throw new Error("업데이트 파일이 장치의 저장 범위를 벗어났습니다.");
             }
             data.forEach((byte, index) => {
                 const position = start + index;
@@ -60,29 +60,29 @@ function parseTeensyHex(source) {
             throw new Error("지원하지 않는 Intel HEX 레코드입니다.");
         }
     }
-    if (!ended || !blocks.has(0)) throw new Error("Teensy 4.0 부트 이미지가 불완전합니다.");
+    if (!ended || !blocks.has(0)) throw new Error("업데이트 파일이 불완전합니다.");
     return Array.from(blocks).filter(([offset, data]) => offset === 0 || data.some((byte) => byte !== 255))
         .sort(([a], [b]) => a - b);
 }
 
 async function getLatestFirmware() {
     const response = await fetch("firmware/latest.json", { cache: "no-cache" });
-    if (!response.ok) throw new Error("최신 펌웨어 목록을 읽지 못했습니다.");
+    if (!response.ok) throw new Error("최신 업데이트 정보를 읽지 못했습니다.");
     const info = await response.json();
     if (info.board !== "TEENSY40" || !/^\d+\.\d+\.\d+$/.test(info.version) ||
         info.hex !== `DJMAX_GEN2_v${info.version}_teensy.hex` || !/^[a-f0-9]{64}$/.test(info.sha256)) {
-        throw new Error("펌웨어 목록의 모델 또는 버전이 올바르지 않습니다.");
+        throw new Error("업데이트 정보의 모델 또는 버전이 올바르지 않습니다.");
     }
     return info;
 }
 
 async function readLatestImage() {
     const response = await fetch(`firmware/${latestFirmware.hex}`, { cache: "no-cache" });
-    if (!response.ok) throw new Error("Teensy 펌웨어를 내려받지 못했습니다.");
+    if (!response.ok) throw new Error(`${productName} 업데이트 파일을 내려받지 못했습니다.`);
     const bytes = await response.arrayBuffer();
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    if (hash !== latestFirmware.sha256) throw new Error("펌웨어 SHA-256 검증에 실패했습니다.");
+    if (hash !== latestFirmware.sha256) throw new Error("업데이트 파일 SHA-256 검증에 실패했습니다.");
     return parseTeensyHex(new TextDecoder().decode(bytes));
 }
 
@@ -130,7 +130,7 @@ prepareUpdate.addEventListener("click", () => run(async () => {
         (firmwareVersion && compareFirmwareVersions(firmwareVersion, latestFirmware.version) >= 0)) return;
     deactivatingForUpdate = true;
     prepareUpdate.disabled = true;
-    firmwareStatus.textContent = "최신 펌웨어를 내려받아 검증하고 있습니다.";
+    firmwareStatus.textContent = "최신 업데이트를 내려받아 검증하고 있습니다.";
     try {
         firmwareBlocks = await readLatestImage();
         const current = link;
@@ -141,8 +141,8 @@ prepareUpdate.addEventListener("click", () => run(async () => {
             }
             const before = await permittedHidDevices();
             if (await current.send("BOOT") !== "BOOT READY") throw new Error("부트로더 진입을 확인하지 못했습니다.");
-            if (link === current) await disconnect("Teensy가 업데이트 모드로 전환됩니다.");
-            firmwareStatus.textContent = "브라우저에서 허용한 Teensy 부트로더를 확인하는 중입니다.";
+            if (link === current) await disconnect(`${productName}이 업데이트 모드로 전환됩니다.`);
+            firmwareStatus.textContent = "브라우저에서 허용한 업데이트 모드 장치를 확인하는 중입니다.";
             const bootloader = await findNewBootloader(current.device, before);
             if (bootloader) {
                 try { await installFromBootloader(bootloader); return; }
@@ -153,9 +153,9 @@ prepareUpdate.addEventListener("click", () => run(async () => {
                     return;
                 }
             }
-            firmwareStatus.textContent = "처음 사용하거나 장치를 구분할 수 없는 경우 대상 Teensy를 선택해 설치하세요.";
+            firmwareStatus.textContent = "처음 사용하거나 장치를 구분할 수 없는 경우 설치를 누르고 업데이트 모드 장치(목록에는 Teensy로 표시)를 선택하세요.";
         } else {
-            firmwareStatus.textContent = "기존 펌웨어에서는 최초 한 번 PROGRAM 버튼을 눌러야 합니다. 누른 뒤 Teensy를 선택하세요.";
+            firmwareStatus.textContent = "이전 버전에서는 최초 한 번 PROGRAM 버튼을 눌러야 합니다. 누른 뒤 업데이트 모드 장치(목록에는 Teensy로 표시)를 선택하세요.";
         }
         prepareUpdate.hidden = true;
         flashUpdate.hidden = cancelUpdate.hidden = false;
@@ -177,9 +177,9 @@ async function flashTeensy(device) {
     const reports = device.collections.flatMap((collection) => collection.outputReports);
     const report = reports.find(({ items }) =>
         items.reduce((bits, item) => bits + item.reportSize * item.reportCount, 0) === 1088 * 8);
-    if (!report) throw new Error("Teensy 4.x 부트로더의 출력 보고서 크기를 확인하지 못했습니다.");
+    if (!report) throw new Error("업데이트 모드 장치의 출력 보고서 크기를 확인하지 못했습니다.");
     try { await device.open(); }
-    catch (error) { throw new Error("부트로더 열기 실패 · " + error.message); }
+    catch (error) { throw new Error("업데이트 모드 장치 열기 실패 · " + error.message); }
     let disconnected = false;
     const onDisconnect = (event) => { if (event.device === device) disconnected = true; };
     navigator.hid.addEventListener("disconnect", onDisconnect);
@@ -199,16 +199,16 @@ async function flashTeensy(device) {
                 catch (error) {
                     if (disconnected || performance.now() >= deadline) {
                         const address = offset.toString(16).toUpperCase();
-                        throw new Error(`펌웨어 블록 ${written + 1}/${firmwareBlocks.length} (0x${address}) 전송 실패 · ${error.message}`);
+                        throw new Error(`업데이트 블록 ${written + 1}/${firmwareBlocks.length} (0x${address}) 전송 실패 · ${error.message}`);
                     }
                     await new Promise((resolve) => setTimeout(resolve, 10));
                 }
             }
-            firmwareStatus.textContent = `Teensy 펌웨어 전송 중 · ${++written}/${firmwareBlocks.length}`;
+            firmwareStatus.textContent = `${productName} 업데이트 전송 중 · ${++written}/${firmwareBlocks.length}`;
         }
         const reboot = new Uint8Array(1088);
         reboot.fill(255, 0, 3);
-        firmwareStatus.textContent = "전체 블록 전송 완료 · Teensy 재시작 중";
+        firmwareStatus.textContent = `전체 블록 전송 완료 · ${productName} 재시작 중`;
         try { await device.sendReport(report.reportId, reboot); }
         catch {
             // HalfKay may disconnect before the host receives the last write acknowledgement.
@@ -225,7 +225,7 @@ async function flashTeensy(device) {
 }
 
 async function installFromBootloader(device) {
-    if (!isTeensyBootloader(device)) throw new Error("Teensy 부트로더가 아닙니다.");
+    if (!isTeensyBootloader(device)) throw new Error("업데이트 모드 장치가 아닙니다.");
     const rebooted = await flashTeensy(device);
     endFirmwareUpdate();
     showFirmwareVersion();
@@ -241,7 +241,7 @@ flashUpdate.addEventListener("click", async () => {
     try {
         const [device] = await navigator.hid.requestDevice({ filters: [bootFilter] });
         if (!device) {
-            firmwareStatus.textContent = "Teensy를 선택하지 않았습니다. 설치 버튼을 눌러 다시 시도하세요.";
+            firmwareStatus.textContent = "업데이트 모드 장치를 선택하지 않았습니다. 설치 버튼을 눌러 다시 시도하세요.";
             return;
         }
         await installFromBootloader(device);

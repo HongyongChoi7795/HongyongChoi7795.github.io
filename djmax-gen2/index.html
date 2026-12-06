@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DJMAX GEN2 · USB 설정</title>
+  <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
   <link rel="stylesheet" href="style.css?v=8">
   <link rel="stylesheet" href="../theme.css?v=3">
-  <script defer src="hid.js"></script>
-  <script defer src="app.js?v=10"></script>
-  <script defer src="firmware-update.js?v=4"></script>
+  <script defer src="hid.js?v=2"></script>
+  <script defer src="app.js?v=11"></script>
+  <script defer src="firmware-update.js?v=5"></script>
   <script defer src="views.js?v=1"></script>
 </head>
 <body data-view="keys">
 <header class="topbar">
   <div class="topbar-inner">
     <a class="back" href="../" aria-label="홈으로">‹</a>
-    <h1>DJMAX <span>GEN2</span></h1>
+    <h1>디맥콘테스트중</h1>
     <div class="connection">
       <span id="connection-state" class="state" data-tone="idle">연결 안 됨</span>
-      <select id="known-devices" aria-label="연결 허용된 DJMAX 장치" hidden></select>
+      <select id="known-devices" aria-label="연결 허용된 장치" hidden></select>
       <button id="add-device" type="button" hidden>장치 추가</button>
       <button id="connect" type="button" class="primary">HID 장치 연결</button>
       <button id="theme-toggle" type="button"></button>
@@ -41,14 +41,14 @@
     <h2 data-for="keys">래피드 트리거</h2>
     <h2 data-for="calibration">센서 보정</h2>
     <h2 data-for="led">LED</h2>
-    <h2 data-for="firmware">펌웨어</h2>
+    <h2 data-for="firmware">업데이트</h2>
   </div>
 
   <div class="view-grid">
     <section class="panel board-panel" data-for="keys calibration" aria-label="키 선택">
       <div class="deck">
         <div class="hand-labels" aria-hidden="true"><span>왼손</span><span>오른손</span></div>
-        <div id="live" class="key-grid" role="group" aria-label="디맥콘 키 선택"></div>
+        <div id="live" class="key-grid" role="group" aria-label="키 선택"></div>
       </div>
       <div class="travel">
         <div class="travel-heading">
@@ -157,15 +157,15 @@
     </div>
 
     <section class="panel single" data-for="firmware" aria-labelledby="firmware-heading">
-      <h3 id="firmware-heading">Teensy 펌웨어</h3>
+      <h3 id="firmware-heading">디맥콘테스트중 업데이트</h3>
       <p id="firmware-status" role="status">최신 버전을 확인하는 중입니다.</p>
       <div class="firmware-actions">
         <button id="firmware-prepare" type="button" class="primary" disabled>업데이트</button>
-        <button id="firmware-flash" type="button" class="primary" hidden>Teensy 선택 및 설치</button>
+        <button id="firmware-flash" type="button" class="primary" hidden>업데이트 모드 장치 선택 및 설치</button>
         <button id="firmware-cancel" type="button" hidden>취소</button>
       </div>
       <div class="downloads">
-        <a href="firmware/DJMAX_GEN2_Teensy_v0.7.4_Companion.dmgfw" download>PC 앱용 Teensy 0.7.4 패키지</a>
+        <a href="firmware/DJMAX_GEN2_Teensy_v0.7.6_Companion.dmgfw" download>업데이트 패키지 0.7.6 (.dmgfw)</a>
         <a href="firmware/DJMAX_GEN2_v0.7.0.dmgfw" download>기존 0.7.0 패키지 다운로드</a>
       </div>
     </section>
@@ -187,7 +187,7 @@
   </button>
   <button type="button" data-view="firmware">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-    <span>펌웨어</span>
+    <span>업데이트</span>
   </button>
 </nav>
 </body>

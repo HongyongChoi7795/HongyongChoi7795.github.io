@@ -17,7 +17,7 @@ async function refreshDevices() {
             device.collections.some((collection) => collection.usagePage === djmaxHidFilter.usagePage &&
                 collection.usage === djmaxHidFilter.usage));
         knownDevices.replaceChildren(...permittedDevices.map((device, index) =>
-            new Option(`DJMAX Con Gen2${permittedDevices.length > 1 ? ` (${index + 1})` : ""}`, index)));
+            new Option(`${productName}${permittedDevices.length > 1 ? ` (${index + 1})` : ""}`, index)));
         if (permittedDevices.includes(previous)) knownDevices.value = String(permittedDevices.indexOf(previous));
         updateControls();
     } catch {
@@ -433,7 +433,7 @@ function connectDevice(forcePicker = false, preferredDevice = null) {
         }
         let device = preferredDevice || (forcePicker ? null : permittedDevices[Number(knownDevices.value)]);
         if (!device) {
-            message("장치 선택 창에서 DJMAX Con Gen2를 선택하세요. 이전 펌웨어에서는 USB Serial로 표시될 수 있습니다.");
+            message("장치 선택 창에서 컨트롤러를 선택하세요. 이전 펌웨어에서는 USB Serial로 표시될 수 있습니다.");
             try { [device] = await navigator.hid.requestDevice({ filters: [djmaxHidFilter] }); }
             catch (error) {
                 if (error.name === "SecurityError" || error.name === "NotAllowedError") throw error;
@@ -442,7 +442,7 @@ function connectDevice(forcePicker = false, preferredDevice = null) {
             void refreshDevices();
         }
         if (!device) {
-            message("장치를 선택하지 않았습니다. 목록이 비어 있으면 Teensy에 HID 펌웨어를 설치하고 USB를 다시 연결하세요.");
+            message("장치를 선택하지 않았습니다. 목록이 비어 있으면 USB를 다시 연결하세요.");
             return;
         }
         const current = new HidLink(device, (payload) => {
@@ -452,7 +452,7 @@ function connectDevice(forcePicker = false, preferredDevice = null) {
         });
         link = current;
         indicator("connection-state", "연결 중", "pending");
-        message(`DJMAX Con Gen2 연결 및 펌웨어 확인 중…`);
+        message(`${productName} 연결 및 버전 확인 중…`);
         try {
             const version = await current.open();
             firmwareVersion = version;
