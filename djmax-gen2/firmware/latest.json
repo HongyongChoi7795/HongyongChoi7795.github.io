@@ -1,7 +1,7 @@
 {
-  "version": "0.7.3",
+  "version": "0.7.4",
   "board": "TEENSY40",
-  "hex": "DJMAX_GEN2_v0.7.3_teensy.hex",
-  "sha256": "3fb9d558bdb114ffe8cdbb81ff3cb47b1647cff736b01977e2dad0e9986d013a",
+  "hex": "DJMAX_GEN2_v0.7.4_teensy.hex",
+  "sha256": "0cc987b2360ff046c77e98e8df0c3a7076005cf53b8e765835bd7cb939fb596f",
   "archive": "DJMAX_GEN2_v0.7.0.dmgfw"
 }
