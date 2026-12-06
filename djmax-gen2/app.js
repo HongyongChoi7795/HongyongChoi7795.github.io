@@ -73,6 +73,7 @@ const holdNoise = 40;
 const holdGrowth = 10;
 const bottomThreshold = 200;
 const probeThreshold = 60;
+const probeMinThreshold = 15;
 const pressTimeout = 15000;
 const probePressTimeout = 30000;
 // Switch presets offered in the select; adding a switch is one entry. exponent 0 = linear model.
@@ -198,8 +199,18 @@ function setCommand(index, config) {
     return `SET ${index} ${values.join(" ")}`;
 }
 
+// Readout only: average small telemetry jitter and show 0.01 mm steps; moves over 0.1 mm show at once.
+let shownTravel = null;
+let shownTravelKey = -1;
+function steadyTravel(amount) {
+    if (shownTravelKey !== selected || shownTravel === null || Math.abs(amount - shownTravel) > 100) shownTravel = amount;
+    else shownTravel += (amount - shownTravel) * 0.3;
+    shownTravelKey = selected;
+    return Math.round(shownTravel / 10) * 10;
+}
+
 function renderTravel() {
-    const amount = telemetry?.positions[selected] || 0;
+    const amount = steadyTravel(telemetry?.positions[selected] || 0);
     const calibrated = Boolean(configs[selected]?.span);
     const valid = telemetry && (telemetry.valid & (1 << selected));
     const readable = calibrated && valid && !telemetry.rest && !telemetry.bottom;
@@ -560,8 +571,12 @@ function onDeviceEvent(payload) {
     // Firmware 0.7.5+: REST_DONE <validMask> [fallbackMask]; older firmware is followed through telemetry.
     if (fields[0] === "REST_DONE" && fields.length >= 2) flowNotify(fullCal, "rest", { type: "done", valid: Number.parseInt(fields[1], 16) });
     // Firmware 0.7.7+: PROBE_DONE <key> <fraction> <noise> | PROBE_ERROR <key> HOLD_STILL, about 0.8 s after PROBE.
-    if (fields[0] === "PROBE_DONE" && fields.length === 4 && Number(fields[1]) === probeFlow?.index) {
-        flowNotify(probeFlow, "probe", { type: "done", fraction: Number(fields[2]), noise: Number(fields[3]) });
+    // Firmware 0.7.9+ appends the raw average so the fraction can use the rest reading taken before the press.
+    if (fields[0] === "PROBE_DONE" && (fields.length === 4 || fields.length === 5) && Number(fields[1]) === probeFlow?.index) {
+        flowNotify(probeFlow, "probe", {
+            type: "done", fraction: Number(fields[2]), noise: Number(fields[3]),
+            average: fields.length === 5 ? Number(fields[4]) : null
+        });
     }
     if (fields[0] === "PROBE_ERROR" && Number(fields[1]) === probeFlow?.index) flowNotify(probeFlow, "probe", { type: "error" });
 }
@@ -1185,8 +1200,9 @@ function renderProbeResults(flow) {
     const rows = flow.depths.filter((depth) => flow.results.has(depth)).map((depth) => {
         const result = flow.results.get(depth);
         const row = document.createElement("tr");
-        const cells = result ? [millimeters(depth), `${(result.fraction * 100 / fullFraction).toFixed(1)}%`, String(result.noise)] :
-            [millimeters(depth), "건너뜀", "—"];
+        const cells = result ? [millimeters(depth), `${(result.fraction * 100 / fullFraction).toFixed(1)}%`,
+            result.change === null ? "—" : String(result.change), String(result.noise)] :
+            [millimeters(depth), "건너뜀", "—", "—"];
         row.append(...cells.map((text) => {
             const cell = document.createElement("td");
             cell.textContent = text;
@@ -1196,6 +1212,18 @@ function renderProbeResults(flow) {
     });
     byId("probe-rows").replaceChildren(...rows);
     byId("probe-results").hidden = !rows.length;
+}
+
+// Sensor change (counts) the current curve expects at a depth. Hall sensors change least near the top, so the
+// hold threshold for a depth is a quarter of it (a linear curve overestimates shallow depths).
+function expectedChange(flow, depth) {
+    const values = flow.previous.values;
+    let point = 1;
+    while (point < curvePoints - 1 && values[point] < depth) ++point;
+    const from = values[point - 1];
+    const to = values[point];
+    const fraction = (point - 1 + (to > from ? (depth - from) / (to - from) : 1)) / (curvePoints - 1);
+    return Math.abs(flow.span) * Math.min(Math.max(fraction, 0), 1);
 }
 
 async function probeChoose(flow, text, retry, skip) {
@@ -1213,10 +1241,13 @@ async function probeOnce(flow, depth, position) {
         held: [`${step} 유지하세요 · 측정 중…`, "pending"],
         released: [`${step} 키를 놓지 마세요. 측정이 끝날 때까지 유지하세요.`, "error"]
     };
+    // Shallow depths change the sensor only a little, so a fixed threshold would never see them held.
+    const threshold = Math.round(Math.min(probeThreshold, Math.max(probeMinThreshold, expectedChange(flow, depth) / 4)));
     try {
-        const held = await holdWait(flow, flow.index, probeThreshold, probePressTimeout, (state) => probeText(...texts[state]));
+        const held = await holdWait(flow, flow.index, threshold, probePressTimeout, (state) => probeText(...texts[state]));
         if (held.type === "timeout") return { reason: `${probePressTimeout / 1000}초 안에 누르지 않음` };
         if (held.type !== "held") return { stop: held.type };
+        const rest = holdTracker.rest;
         const finished = flowWait(flow, "probe", probeTimeout);
         try { await flow.link.send(`PROBE ${flow.index}`); }
         catch (error) {
@@ -1225,7 +1256,12 @@ async function probeOnce(flow, depth, position) {
             return { reason: error.message === "ERR NOT_READY" ? "센서 준비 안 됨" : error.message };
         }
         const result = await finished;
-        if (result.type === "done") return { fraction: result.fraction, noise: result.noise };
+        if (result.type === "done") {
+            if (result.average === null) return { fraction: result.fraction, noise: result.noise, change: null };
+            // Measure from the rest reading taken just before this press, not the firmware's drifting baseline.
+            const change = result.average - rest;
+            return { fraction: Math.round(change * fullFraction / flow.span), noise: result.noise, change: Math.abs(change) };
+        }
         if (result.type === "timeout") return { reason: "응답 없음" };
         if (result.type === "error") return { reason: "측정 중 키가 움직임" };
         return { stop: result.type };
