@@ -101,6 +101,30 @@ getLatestFirmware().then((info) => {
     showFirmwareVersion();
 }).catch((error) => { firmwareStatus.textContent = error.message; });
 
+function isTeensyBootloader(device) {
+    return device.vendorId === bootFilter.vendorId && device.productId === bootFilter.productId;
+}
+
+async function permittedHidDevices() {
+    try { return await navigator.hid.getDevices(); }
+    catch { return null; }
+}
+
+async function findNewBootloader(runtime, before) {
+    // Reuse permission only when the selected controller was present and no bootloader was already visible.
+    if (!before?.includes(runtime) || before.some(isTeensyBootloader)) return null;
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+        const devices = await permittedHidDevices();
+        if (!devices) return null;
+        const loaders = devices.filter(isTeensyBootloader);
+        if (loaders.length > 1) return null;
+        if (!devices.includes(runtime) && loaders.length === 1) return loaders[0];
+        await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    return null;
+}
+
 prepareUpdate.addEventListener("click", () => run(async () => {
     if (!latestFirmware || deactivatingForUpdate || calibration || telemetry?.rest || telemetry?.bottom ||
         (firmwareVersion && compareFirmwareVersions(firmwareVersion, latestFirmware.version) >= 0)) return;
@@ -115,9 +139,21 @@ prepareUpdate.addEventListener("click", () => run(async () => {
             if (ledSaved && ledFields.some((id) => byId(id).value !== ledSaved[id])) {
                 throw new Error("LED 변경을 적용하거나 원래 값으로 되돌린 뒤 업데이트하세요.");
             }
+            const before = await permittedHidDevices();
             if (await current.send("BOOT") !== "BOOT READY") throw new Error("부트로더 진입을 확인하지 못했습니다.");
             if (link === current) await disconnect("Teensy가 업데이트 모드로 전환됩니다.");
-            firmwareStatus.textContent = "부트로더로 전환했습니다. 다른 Teensy를 분리하고 업데이트할 Teensy를 선택하세요.";
+            firmwareStatus.textContent = "브라우저에서 허용한 Teensy 부트로더를 확인하는 중입니다.";
+            const bootloader = await findNewBootloader(current.device, before);
+            if (bootloader) {
+                try { await installFromBootloader(bootloader); return; }
+                catch (error) {
+                    firmwareStatus.textContent = `설치 실패 · ${error.message}`;
+                    prepareUpdate.hidden = true;
+                    flashUpdate.hidden = cancelUpdate.hidden = false;
+                    return;
+                }
+            }
+            firmwareStatus.textContent = "처음 사용하거나 장치를 구분할 수 없는 경우 대상 Teensy를 선택해 설치하세요.";
         } else {
             firmwareStatus.textContent = "기존 펌웨어에서는 최초 한 번 PROGRAM 버튼을 눌러야 합니다. 누른 뒤 Teensy를 선택하세요.";
         }
@@ -180,6 +216,16 @@ async function flashTeensy(device) {
     }
 }
 
+async function installFromBootloader(device) {
+    if (!isTeensyBootloader(device)) throw new Error("Teensy 부트로더가 아닙니다.");
+    const rebooted = await flashTeensy(device);
+    endFirmwareUpdate();
+    showFirmwareVersion();
+    firmwareStatus.textContent = rebooted ?
+        "전송을 마쳤습니다. 재부팅 후 HID를 다시 연결해 버전을 확인하세요." :
+        "전체 블록을 전송했지만 재시작 응답을 확인하지 못했습니다. USB를 다시 연결해 버전을 확인하세요.";
+}
+
 flashUpdate.addEventListener("click", async () => {
     if (!firmwareBlocks || firmwareUpdating) return;
     firmwareUpdating = true;
@@ -190,15 +236,7 @@ flashUpdate.addEventListener("click", async () => {
             firmwareStatus.textContent = "Teensy를 선택하지 않았습니다. 설치 버튼을 눌러 다시 시도하세요.";
             return;
         }
-        if (device.vendorId !== bootFilter.vendorId || device.productId !== bootFilter.productId) {
-            throw new Error("Teensy 부트로더가 아닙니다.");
-        }
-        const rebooted = await flashTeensy(device);
-        endFirmwareUpdate();
-        showFirmwareVersion();
-        firmwareStatus.textContent = rebooted ?
-            "전송을 마쳤습니다. 재부팅 후 HID를 다시 연결해 버전을 확인하세요." :
-            "전체 블록을 전송했지만 재시작 응답을 확인하지 못했습니다. USB를 다시 연결해 버전을 확인하세요.";
+        await installFromBootloader(device);
     } catch (error) {
         firmwareStatus.textContent = `설치 실패 · ${error.message}`;
     } finally {
