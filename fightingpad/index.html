@@ -5,29 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fighting Pad · Pico 2 버튼 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="protocol.js?v=1"></script>
   <script defer src="device.js?v=1"></script>
   <script defer src="keypicker.js?v=1"></script>
   <script defer src="app.js?v=1"></script>
   <script defer src="firmware.js?v=1"></script>
+  <script defer src="views.js?v=1"></script>
 </head>
-<body>
-<main class="shell">
-  <header class="app-header">
-    <div class="brand">
-      <h1>FIGHTING <span>PAD</span></h1>
-      <p>Pico 2 버튼 설정 · 버튼 위치를 선택한 뒤 화면 키보드에서 키를 고르거나 콤보를 연결하세요.</p>
-    </div>
+<body data-view="buttons">
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="back" href="../" aria-label="홈으로">‹</a>
+    <h1>Fighting Pad</h1>
     <div class="connection">
-      <button id="theme-toggle" type="button"></button>
       <span id="connection-state" class="state" data-tone="idle">연결 안 됨</span>
       <select id="known-devices" aria-label="연결 허용된 Pico 2 장치" hidden></select>
       <button id="add-device" type="button">장치 추가</button>
+      <button id="theme-toggle" type="button"></button>
     </div>
-  </header>
+  </div>
+</header>
 
+<main class="shell">
   <div class="status-bar">
     <p id="status" role="status">Pico 2를 USB로 연결한 뒤 장치 추가를 눌러 허용하세요. 허용한 장치는 자동으로 찾습니다.</p>
     <div class="save-controls">
@@ -37,23 +38,22 @@
     </div>
   </div>
 
-  <div class="workspace">
-    <section class="panel board-panel" aria-labelledby="board-heading">
-      <div class="panel-heading">
-        <div>
-          <h2 id="board-heading">버튼 배치</h2>
-          <p>물리 버튼을 누르면 해당 위치가 초록색으로 표시됩니다.</p>
-        </div>
-      </div>
+  <div class="view-title">
+    <h2 data-for="buttons">버튼 설정</h2>
+    <h2 data-for="firmware">업데이트</h2>
+  </div>
+
+  <div class="view-grid" data-for="buttons">
+    <section class="panel board-panel" aria-label="버튼 배치">
+      <p class="hint">버튼 위치를 고른 뒤 키나 콤보를 연결하세요. 물리 버튼을 누르면 해당 위치가 초록색으로 표시됩니다.</p>
       <div class="board-frame">
         <div id="board" class="board" role="group" aria-label="버튼 위치 선택"></div>
       </div>
     </section>
 
     <section class="panel editor-panel" aria-labelledby="editor-heading">
-      <div class="panel-heading">
-        <div><h2 id="editor-heading">선택한 버튼</h2><p id="selection">버튼 위치 미선택</p></div>
-      </div>
+      <h3 id="editor-heading">선택한 버튼</h3>
+      <p id="selection">버튼 위치 미선택</p>
       <fieldset id="editor" disabled>
         <div class="field">
           <span class="field-label">동작</span>
@@ -80,33 +80,44 @@
     </section>
   </div>
 
-  <section class="panel firmware-panel" aria-labelledby="firmware-heading">
-    <div class="panel-heading">
-      <div><h2 id="firmware-heading">펌웨어 업데이트</h2><p id="firmware-status" role="status">연결된 보드의 펌웨어 버전을 확인합니다.</p></div>
-    </div>
-    <div class="firmware-actions">
-      <button id="fw-latest" type="button" class="primary" hidden>최신 펌웨어 설치</button>
-      <button id="fw-connected" type="button" disabled>연결된 보드 업데이트 (UF2 선택)</button>
-      <button id="fw-recovery" type="button">BOOTSEL에서 복구</button>
-      <input id="fw-file" type="file" accept=".uf2" hidden>
-    </div>
-    <div id="fw-steps" class="fw-steps" hidden>
-      <p id="fw-step-text"></p>
+  <div class="view-grid" data-for="firmware">
+    <section class="panel single firmware-panel" aria-labelledby="firmware-heading">
+      <h3 id="firmware-heading">Fighting Pad 업데이트</h3>
+      <p id="firmware-status" role="status">연결된 보드의 펌웨어 버전을 확인합니다.</p>
       <div class="firmware-actions">
-        <button id="fw-drive" type="button" class="primary">RP2350 드라이브 선택 후 설치</button>
-        <a id="fw-download" href="#" download="pico2_gpio.uf2">UF2 다운로드 후 직접 복사</a>
-        <button id="fw-cancel" type="button">취소</button>
+        <button id="fw-latest" type="button" class="primary" hidden>최신 펌웨어 설치</button>
+        <button id="fw-connected" type="button" disabled>연결된 보드 업데이트 (UF2 선택)</button>
+        <button id="fw-recovery" type="button">BOOTSEL에서 복구</button>
+        <input id="fw-file" type="file" accept=".uf2" hidden>
       </div>
-    </div>
-    <details class="help">
-      <summary>업데이트 방법</summary>
-      <p><strong>보드가 위 목록에 보일 때</strong>는 연결된 보드 업데이트를 누르고 UF2를 고르세요. 보드가 BOOTSEL로 재시작하면 RP2350 드라이브를 선택해 설치합니다.</p>
-      <p><strong>보드가 보이지 않거나 이전 버전일 때</strong>는 보드를 분리한 뒤 BOOTSEL을 누른 채 USB를 연결하고 BOOTSEL에서 복구를 사용하세요. BOOTSEL 모드의 보드는 한 대만 연결하세요.</p>
-      <p>브라우저가 드라이브 선택을 막으면 UF2를 내려받아 RP2350 드라이브에 직접 끌어다 놓으세요. 재시작한 보드는 자동으로 다시 읽습니다.</p>
-    </details>
-  </section>
+      <div id="fw-steps" class="fw-steps" hidden>
+        <p id="fw-step-text"></p>
+        <div class="firmware-actions">
+          <button id="fw-drive" type="button" class="primary">RP2350 드라이브 선택 후 설치</button>
+          <a id="fw-download" href="#" download="pico2_gpio.uf2">UF2 다운로드 후 직접 복사</a>
+          <button id="fw-cancel" type="button">취소</button>
+        </div>
+      </div>
+      <details class="help">
+        <summary>업데이트 방법</summary>
+        <p><strong>보드가 위 목록에 보일 때</strong>는 연결된 보드 업데이트를 누르고 UF2를 고르세요. 보드가 BOOTSEL로 재시작하면 RP2350 드라이브를 선택해 설치합니다.</p>
+        <p><strong>보드가 보이지 않거나 이전 버전일 때</strong>는 보드를 분리한 뒤 BOOTSEL을 누른 채 USB를 연결하고 BOOTSEL에서 복구를 사용하세요. BOOTSEL 모드의 보드는 한 대만 연결하세요.</p>
+        <p>브라우저가 드라이브 선택을 막으면 UF2를 내려받아 RP2350 드라이브에 직접 끌어다 놓으세요. 재시작한 보드는 자동으로 다시 읽습니다.</p>
+      </details>
+    </section>
+  </div>
 </main>
 
+<nav class="dock" aria-label="설정 화면">
+  <button type="button" data-view="buttons">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="3"/><circle cx="8" cy="12" r="2.2"/><circle cx="14" cy="10.5" r="1.2"/><circle cx="17.5" cy="10.5" r="1.2"/><circle cx="14" cy="14" r="1.2"/><circle cx="17.5" cy="14" r="1.2"/></svg>
+    <span>버튼 설정</span>
+  </button>
+  <button type="button" data-view="firmware">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+    <span>업데이트</span>
+  </button>
+</nav>
 <dialog id="key-dialog" class="dialog key-dialog" aria-labelledby="key-title">
   <form method="dialog">
     <header class="dialog-header">
