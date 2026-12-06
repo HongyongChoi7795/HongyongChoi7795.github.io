@@ -12,14 +12,8 @@
         file: $("fw-file"), steps: $("fw-steps"), stepText: $("fw-step-text"), drive: $("fw-drive"),
         download: $("fw-download"), cancel: $("fw-cancel"), package: $("fw-package")
     };
-    let latest = null;       // { version: "3.6", uf2, sha256, code } from firmware/latest.json, if published
+    let latest = null;       // { version: "0.1.0", uf2, sha256, code } from firmware/latest.json, if published
     let job = null;          // active update: { image, expectedId, others, url, watching }
-
-    // "3.6" -> 0x0306, the encoding of the firmware ID and P.versionLabel.
-    function versionCode(text) {
-        const [major, minor] = String(text).split(".");
-        return (Number(major) << 8) | Number.parseInt(minor || "0", 16);
-    }
 
     function showStatus() {
         if (job) return;
@@ -229,8 +223,8 @@
     fetch("firmware/latest.json", { cache: "no-cache" })
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
-            if (!data?.uf2 || !data?.version) return;
-            latest = { ...data, code: versionCode(data.version) };
+            if (!data?.uf2 || Number.isNaN(P.versionFromText(data.version))) return;
+            latest = { ...data, code: P.versionFromText(data.version) };
             ui.package.href = "firmware/" + data.uf2;
             ui.package.textContent = `펌웨어 v${data.version} UF2 다운로드`;
             ui.package.hidden = false;

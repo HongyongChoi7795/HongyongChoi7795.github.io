@@ -74,8 +74,25 @@
         return true;
     }
 
-    function firmwareVersion(firmwareId) { return Number.parseInt(firmwareId.slice(10), 16); }
-    function versionLabel(version) { return `v${version >> 8}.${(version & 0xff).toString(16)}`; }
+    // Comparable firmware level, or NaN for a malformed ID. Legacy "P2GPIO-FW:xxxx" (v3.x) is the 16-bit hex
+    // value; "FPAD-FW:MMmmpp" (v0.1.0 and later, decimal) ranks above every legacy version (NEW + MM.mm.pp).
+    const NEW = 0x1000000;
+    function firmwareVersion(firmwareId) {
+        let m = /^P2GPIO-FW:([0-9A-Fa-f]{4})$/.exec(firmwareId);
+        if (m) return Number.parseInt(m[1], 16);
+        m = /^FPAD-FW:(\d\d)(\d\d)(\d\d)$/.exec(firmwareId);
+        return m ? NEW + Number(m[1]) * 0x10000 + Number(m[2]) * 0x100 + Number(m[3]) : NaN;
+    }
+    // "0.1.0" (latest.json) -> comparable level.
+    function versionFromText(text) {
+        const parts = String(text).split(".").map(Number);
+        return parts.length === 3 && parts.every((p) => Number.isInteger(p) && p >= 0 && p <= 99)
+            ? NEW + parts[0] * 0x10000 + parts[1] * 0x100 + parts[2] : NaN;
+    }
+    function versionLabel(version) {
+        if (version >= NEW) return `v${(version >> 16) & 0xff}.${(version >> 8) & 0xff}.${version & 0xff}`;
+        return `v${version >> 8}.${(version & 0xff).toString(16)}`;
+    }
 
     function hasHeader(body) {
         return body.length === P.BODY && MAGIC.every((b, i) => body[i] === b) && body[S.version] === P.VERSION;
@@ -85,7 +102,7 @@
         if (!hasHeader(body) || body[S.code] > P.STATUS_BOOTSEL)
             throw new Error("Pico 2에서 예상한 HID 설정 응답을 받지 못했습니다.");
         const firmware = String.fromCharCode(...body.slice(S.firmware, S.firmware + S.firmwareLength));
-        if (!/^P2GPIO-FW:[0-9A-Fa-f]{4}$/.test(firmware))
+        if (Number.isNaN(firmwareVersion(firmware)))
             throw new Error("Pico 2 펌웨어 버전 응답이 올바르지 않습니다.");
         const keys = Array.from(body.slice(S.keys, S.keys + P.PIN_COUNT));
         if (!keys.every(validUsage)) throw new Error("Pico 2에서 읽은 키 코드가 올바르지 않습니다.");
@@ -277,10 +294,10 @@
         }
         let text = "";
         for (let i = 0; i < payload.length; i += 8192) text += String.fromCharCode(...payload.subarray(i, i + 8192));
-        const match = /P2GPIO-FW:([0-9A-F]{4})\x00/.exec(text);
-        if (!match || Number.parseInt(match[1], 16) < 0x0300)
-            throw new Error("Pico 2 GPIO 키보드 v3 이상의 HID 펌웨어 UF2를 선택하세요.");
-        return { id: "P2GPIO-FW:" + match[1], version: Number.parseInt(match[1], 16), bytes };
+        const match = /(P2GPIO-FW:[0-9A-F]{4}|FPAD-FW:\d{6})\x00/.exec(text);
+        const version = match ? firmwareVersion(match[1]) : NaN;
+        if (!(version >= 0x0300)) throw new Error("Fighting Pad 펌웨어 UF2를 선택하세요.");
+        return { id: match[1], version, bytes };
     }
 
     function isRp2350BootInfo(text) {
@@ -290,7 +307,7 @@
     }
 
     Object.assign(P, {
-        GPIO, validUsage, validPositions, gpioName, newNonce, hex, same, firmwareVersion, versionLabel,
+        GPIO, validUsage, validPositions, gpioName, newNonce, hex, same, firmwareVersion, versionFromText, versionLabel,
         decodeState, encodeRequest, encodePositionRequest, decodePositionMap, decodePressed, configFrame,
         emptyCombos, copyCombos, sameCombos, encodeCombos, decodeCombos, keyName, KEY_NAMES, parseUf2, isRp2350BootInfo
     });
