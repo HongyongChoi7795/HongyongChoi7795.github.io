@@ -26,7 +26,7 @@
     .eyebrow { font-size: 1.05rem; font-weight: 600; color: var(--accent); }
     h1 { font-size: clamp(2.6rem, 8vw, 4.5rem); line-height: 1.05; }
     .hero p { max-width: 32rem; font-size: clamp(1.05rem, 2.2vw, 1.3rem); word-break: keep-all; }
-    .hero button { margin-top: .75rem; }
+    #connected > button { margin-top: 1rem; }
     h2 { font-size: 1.15rem; }
     .section-title { margin: 3.5rem 0 1rem; font-size: clamp(1.5rem, 3.5vw, 2rem); font-weight: 700; letter-spacing: -.03em; }
 
@@ -76,13 +76,13 @@
       <h1>컨트롤러 설정을<br>브라우저에서.</h1>
       <p>프로그램 설치 없이 브라우저에서 바로 키 배치와 펌웨어를 설정하세요.</p>
     </div>
-    <button id="add-device" class="primary" type="button" disabled>장치 추가</button>
   </header>
 
   <section id="connected" aria-labelledby="connected-heading">
     <h2 id="connected-heading" class="section-title">연결된 장치</h2>
     <p id="device-status" role="status">브라우저에서 허용한 장치를 확인하고 있습니다.</p>
     <ul id="devices"></ul>
+    <button id="add-device" class="primary" type="button" disabled>장치 추가</button>
   </section>
 
   <h2 class="section-title">사용 방법</h2>
