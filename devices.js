@@ -118,8 +118,20 @@ list.addEventListener("click", (event) => {
     row.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
 });
 let wheelLock = 0;
+// The carousel spans the full window width, so vertical wheel turns are captured only
+// over the cards themselves (plus a small margin); elsewhere the page scrolls normally.
+const wheelMargin = 48;
+function overCards(x) {
+    const boxes = Array.from(list.children, (row) => row.getBoundingClientRect());
+    if (!boxes.length) return false;
+    const left = Math.max(0, Math.min(...boxes.map((box) => box.left)));
+    const right = Math.min(window.innerWidth, Math.max(...boxes.map((box) => box.right)));
+    return x >= left - wheelMargin && x <= right + wheelMargin;
+}
 list.addEventListener("wheel", (event) => {
-    const delta = Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    const vertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
+    if (vertical && !overCards(event.clientX)) return;
+    const delta = vertical ? event.deltaY : event.deltaX;
     const rows = Array.from(list.children);
     const target = rows[rows.findIndex((row) => row.classList.contains("active")) + Math.sign(delta)];
     if (!target) return;
