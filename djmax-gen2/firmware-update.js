@@ -153,9 +153,9 @@ prepareUpdate.addEventListener("click", () => run(async () => {
                     return;
                 }
             }
-            firmwareStatus.textContent = "처음 사용하거나 장치를 구분할 수 없는 경우 설치를 누르고 업데이트 모드 장치(목록에는 Teensy로 표시)를 선택하세요.";
+            firmwareStatus.textContent = "처음 사용하거나 장치를 구분할 수 없는 경우 설치를 누르고, 목록에서 Unknown 장치(16c0:0478)를 선택하세요. 업데이트 모드 장치는 이름이 없어 이렇게 표시됩니다.";
         } else {
-            firmwareStatus.textContent = "이전 버전에서는 최초 한 번 PROGRAM 버튼을 눌러야 합니다. 누른 뒤 업데이트 모드 장치(목록에는 Teensy로 표시)를 선택하세요.";
+            firmwareStatus.textContent = "이전 버전에서는 최초 한 번 PROGRAM 버튼을 눌러야 합니다. 누른 뒤 설치를 누르고, 목록에서 Unknown 장치(16c0:0478)를 선택하세요.";
         }
         prepareUpdate.hidden = true;
         flashUpdate.hidden = cancelUpdate.hidden = false;
