@@ -4,43 +4,82 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>컨트롤러 웹 설정기</title>
-  <script defer src="devices.js?v=4"></script>
+  <script defer src="devices.js?v=5"></script>
   <style>
-    :root { color-scheme: dark; font-family: system-ui, "Malgun Gothic", sans-serif; background: #10131a; color: #edf1f7; }
+    :root { color-scheme: dark; font-family: system-ui, "Malgun Gothic", sans-serif; color: #edf1f7; --accent: #c9bbff; --muted: #a9b3c8; }
     * { box-sizing: border-box; }
     body { margin: 0; }
-    main { max-width: 48rem; padding: clamp(1rem, 5vw, 3rem); margin: 2rem auto; }
-    header, li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-    h1, h2, p { margin: 0; }
-    h1 { font-size: clamp(1.65rem, 5vw, 2.45rem); letter-spacing: -.04em; }
-    h2 { font-size: 1.15rem; }
-    section { background: #191e28; border: 1px solid #383f50; border-radius: .85rem; padding: 1.25rem; margin: 1rem 0; }
-    ul { list-style: none; padding: 0; margin: 0; }
-    li { margin-top: .65rem; padding: .8rem 0; border-top: 1px solid #383f50; }
-    #device-status, small { color: #b4bed0; }
-    #device-status { margin-top: .65rem; line-height: 1.55; }
-    small { display: block; margin-top: .22rem; }
+    main { max-width: 60rem; padding: clamp(1rem, 5vw, 3rem); margin: 0 auto; }
+    h1, h2, h3, p { margin: 0; }
+    p, small { color: var(--muted); line-height: 1.55; }
+    ul, ol { list-style: none; padding: 0; margin: 0; }
     a, button { font: inherit; font-weight: 650; }
-    a { color: #d3c7ff; }
-    button { cursor: pointer; min-height: 2.65rem; padding: .45rem .85rem; border-radius: .55rem; border: 0; background: #c9bbff; color: #211a35; }
-    button:disabled { opacity: .55; cursor: default; }
-    :focus-visible { outline: 2px solid #c9bbff; outline-offset: 4px; }
+    a { color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+    .hero { display: flex; justify-content: space-between; align-items: end; gap: 1.5rem; flex-wrap: wrap; padding: clamp(2rem, 8vw, 4.5rem) 0 2rem; }
+    .eyebrow { font: 700 .75rem ui-monospace, monospace; letter-spacing: .25em; color: #5ad7ff; text-shadow: 0 0 .6rem #5ad7ff88; }
+    h1 { margin-top: .6rem; font-size: clamp(2.2rem, 7vw, 3.8rem); font-weight: 850; letter-spacing: -.05em; line-height: 1.02; }
+    .hero p { margin-top: .9rem; max-width: 30rem; }
+    h2 { font-size: 1.05rem; letter-spacing: -.01em; }
+    .section-title { display: flex; align-items: center; gap: .6rem; margin: 2.2rem 0 .9rem; }
+    .section-title::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--glass-line), transparent); }
+
+    button { cursor: pointer; min-height: 2.9rem; padding: .55rem 1.2rem; border-radius: .65rem; border: 0; color: #1b1530; }
+    button:disabled { opacity: .5; cursor: default; }
+
+    .panel { border: 1px solid; border-radius: 1rem; padding: 1.25rem; }
+    #device-status { font-size: .9rem; }
+    #devices li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: .8rem; padding: .85rem 1rem; border-radius: .7rem; background: rgb(255 255 255 / .04); border: 1px solid var(--glass-line); }
+    #devices li strong::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .6rem; border-radius: 50%; background: #91e7bb; box-shadow: 0 0 .6rem #91e7bb; vertical-align: middle; }
+
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem; counter-reset: step; }
+    .steps li { counter-increment: step; padding: 1rem 1.1rem; }
+    .steps li::before { content: "0" counter(step); display: block; margin-bottom: .5rem; font: 800 1.4rem ui-monospace, monospace; color: var(--accent); text-shadow: 0 0 .8rem color-mix(in srgb, var(--accent) 60%, transparent); }
+    .steps h3 { font-size: .95rem; margin-bottom: .3rem; }
+    .steps p { font-size: .85rem; }
+
+    #catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .9rem; }
+    #catalog a { --card: var(--accent); display: block; height: 100%; padding: 1.3rem; color: inherit; text-decoration: none; transition: transform .2s, border-color .2s, box-shadow .2s; }
+    #catalog a:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--card) 70%, transparent); box-shadow: 0 0 2rem color-mix(in srgb, var(--card) 30%, transparent); }
+    #catalog strong { display: block; font-size: 1.15rem; letter-spacing: -.02em; }
+    #catalog small { display: block; margin-top: .35rem; }
+    #catalog span { display: inline-block; margin-top: 1rem; color: var(--card); }
+    #catalog a:hover span { text-shadow: 0 0 .7rem var(--card); }
+    @media (prefers-reduced-motion: reduce) { #catalog a { transition: none; } #catalog a:hover { transform: none; } }
   </style>
+  <link rel="stylesheet" href="theme.css?v=1">
 </head>
 <body>
 <main>
-  <header>
-    <h1>컨트롤러 웹 설정기</h1>
-    <button id="add-device" type="button" disabled>장치 추가</button>
+  <header class="hero">
+    <div>
+      <div class="eyebrow">WEBHID CONFIGURATOR</div>
+      <h1>컨트롤러 <span>웹 설정기</span></h1>
+      <p>프로그램 설치 없이 브라우저에서 바로 키 배치와 펌웨어를 설정하세요.</p>
+    </div>
+    <button id="add-device" class="primary" type="button" disabled>장치 추가</button>
   </header>
-  <section aria-labelledby="connected-heading">
+
+  <section class="panel" aria-labelledby="connected-heading">
     <h2 id="connected-heading">연결된 장치</h2>
     <p id="device-status" role="status">브라우저에서 허용한 장치를 확인하고 있습니다.</p>
     <ul id="devices"></ul>
   </section>
+
+  <h2 class="section-title">사용 방법</h2>
+  <ol class="steps">
+    <li class="panel"><h3>USB 연결</h3><p>컨트롤러를 PC에 연결하고 WebHID를 쓸 수 있는 브라우저로 이 페이지를 엽니다.</p></li>
+    <li class="panel"><h3>장치 추가</h3><p>장치 추가를 눌러 선택창에서 컨트롤러를 허용합니다.</p></li>
+    <li class="panel"><h3>설정</h3><p>설정기 열기를 눌러 키 배치를 바꾸고 저장합니다.</p></li>
+  </ol>
+
+  <h2 class="section-title">지원 컨트롤러</h2>
+  <ul id="catalog"></ul>
+
   <div id="configurators" hidden>
-    <a href="./djmax-gen2/" data-vendor="cafe" data-product="4031" data-usage-page="ffab" data-usage="0200">DJMAX Con Gen2</a>
-    <a href="./fighting-pad-v1/" data-vendor="cafe" data-product="4094" data-usage-page="ff60" data-usage="61">FightingPad v1</a>
+    <a href="./djmax-gen2/" data-vendor="cafe" data-product="4031" data-usage-page="ffab" data-usage="0200" data-color="#c9bbff" data-description="8키 아날로그 리듬게임 컨트롤러">DJMAX Con Gen2</a>
+    <a href="./fightingpad/" data-vendor="cafe" data-product="4094" data-usage-page="ff60" data-usage="0061" data-color="#7fe0cf" data-description="Pico 2 GPIO 격투게임 버튼 패드">Fighting Pad (Pico 2 GPIO)</a>
   </div>
 </main>
 </body>

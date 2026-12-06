@@ -15,6 +15,23 @@ const configurators = Array.from(document.querySelectorAll("#configurators [data
 let revision = 0;
 let renderedRows = [];
 
+document.getElementById("catalog").replaceChildren(...Array.from(document.querySelectorAll("#configurators [data-vendor]"), (link) => {
+    const item = document.createElement("li");
+    const card = document.createElement("a");
+    const title = document.createElement("strong");
+    const description = document.createElement("small");
+    const action = document.createElement("span");
+    card.href = link.href;
+    card.className = "panel";
+    if (link.dataset.color) card.style.setProperty("--card", link.dataset.color);
+    title.textContent = link.textContent;
+    description.textContent = link.dataset.description || "";
+    action.textContent = "설정기 열기 →";
+    card.append(title, description, action);
+    item.append(card);
+    return item;
+}));
+
 function match(device) {
     return configurators.find(({ filter }) => device.vendorId === filter.vendorId &&
         device.productId === filter.productId && device.collections?.some((collection) =>
@@ -74,7 +91,7 @@ function refreshWhenVisible() {
         hid.addEventListener("disconnect", () => void refresh());
     }
     if (hid) void refresh();
-    else status.textContent = "WebHID를 사용할 수 없습니다. Chrome 또는 Edge에서 열거나 WebHID 확장 상태를 확인하세요.";
+    else status.textContent = "WebHID를 사용할 수 없습니다. WebHID를 지원하는 브라우저나 확장 프로그램 상태를 확인하세요.";
 }
 
 add.addEventListener("click", async () => {
