@@ -191,10 +191,18 @@ async function flashTeensy(device) {
             payload[1] = (offset >>> 8) & 255;
             payload[2] = (offset >>> 16) & 255;
             payload.set(bytes, 64);
-            try { await device.sendReport(report.reportId, payload); }
-            catch (error) {
-                const address = offset.toString(16).toUpperCase();
-                throw new Error(`펌웨어 블록 ${written + 1}/${firmwareBlocks.length} (0x${address}) 전송 실패 · ${error.message}`);
+            // HalfKay erases flash after the first block and rejects writes until it finishes;
+            // retry like teensy_loader_cli: 45 s for the first 4 blocks, 0.5 s afterwards.
+            const deadline = performance.now() + (written < 4 ? 45000 : 500);
+            for (;;) {
+                try { await device.sendReport(report.reportId, payload); break; }
+                catch (error) {
+                    if (disconnected || performance.now() >= deadline) {
+                        const address = offset.toString(16).toUpperCase();
+                        throw new Error(`펌웨어 블록 ${written + 1}/${firmwareBlocks.length} (0x${address}) 전송 실패 · ${error.message}`);
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                }
             }
             firmwareStatus.textContent = `Teensy 펌웨어 전송 중 · ${++written}/${firmwareBlocks.length}`;
         }
