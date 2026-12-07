@@ -92,9 +92,8 @@ const slotCount = 4;
 const legacyPresetKey = "djmax-gen2-switch-presets";
 const presetNameBytes = 24;
 let presetStorage = null;
-// Firmware 0.10.0+: { active, names } of the device profiles, else null. profileChoice: profile picked in the list.
+// Firmware 0.10.0+: { active, count, available, names } of the device profiles, else null.
 let profiles = null;
-let profileChoice = 0;
 // Firmware 0.8.0+: switch slots { travel, points } (points: depth at Hall fraction k/16, k = 1..15, as a share of
 // travel 0..255) and the slot of every key. slots is null for older firmware, which has one switch for all keys.
 let slots = null;
@@ -347,9 +346,8 @@ function updateControls() {
         `장치에 저장됩니다 · ${presetStorage.count}/${presetStorage.max}`;
     const profileNameBytes = new TextEncoder().encode(byId("profile-name").value.trim()).length;
     byId("profile-controls").disabled = disabled || calibrating || !profiles;
-    byId("profile-switch").disabled = !profiles || profileChoice === profiles.active;
     byId("profile-rename").disabled = !profiles || !profileNameBytes || profileNameBytes > presetNameBytes ||
-        byId("profile-name").value.trim() === profiles.names[profileChoice];
+        byId("profile-name").value.trim() === profiles.names[profiles.active];
     byId("profile-hint").textContent = profileNameBytes > presetNameBytes ? "이름이 너무 깁니다. 한글은 8자, 영문은 24자까지입니다." : "";
     byId("enabled").disabled = ![...selection].some((index) => configs[index]?.span);
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
@@ -579,42 +577,59 @@ function renderProfiles() {
     const state = byId("profile-state");
     state.hidden = !profiles;
     if (profiles) indicator("profile-state", profiles.names[profiles.active], "ok");
-    byId("profile-status").textContent = !ready ? "장치를 연결하면 프로필을 읽습니다." :
+    const status = byId("profile-status");
+    status.textContent = !ready ? "장치를 연결하면 프로필을 읽습니다." :
         !profiles ? "프로필을 쓰려면 업데이트에서 펌웨어를 0.10.0 이상으로 업데이트하세요." :
-        !profiles.available ? "이 장치는 프로필 저장 공간을 쓸 수 없습니다." :
-        `지금 프로필 · ${profiles.names[profiles.active]}`;
+        !profiles.available ? "이 장치는 프로필 저장 공간을 쓸 수 없습니다." : "";
+    status.hidden = !status.textContent;
     const list = byId("profile-list");
+    const copyTarget = byId("profile-copy-target");
     if (!profiles) {
         list.replaceChildren();
+        copyTarget.replaceChildren();
         return;
     }
-    if (list.children.length !== profiles.count || [...list.children].some((row, index) => row.dataset.name !== profiles.names[index] ||
-        row.dataset.active !== String(index === profiles.active))) {
+    if (list.children.length !== profiles.count || [...list.children].some((row, index) => row.dataset.name !== profiles.names[index])) {
         list.replaceChildren(...profiles.names.map((name, index) => {
-            const row = document.createElement("label");
+            const row = document.createElement("button");
+            row.type = "button";
             row.dataset.name = name;
-            row.dataset.active = String(index === profiles.active);
-            const radio = document.createElement("input");
-            radio.type = "radio";
-            radio.name = "profile";
-            radio.value = String(index);
-            radio.addEventListener("change", () => {
-                profileChoice = index;
-                byId("profile-name").value = profiles.names[index];
-                updateControls();
-            });
+            const number = document.createElement("small");
+            number.textContent = String(index + 1);
             const text = document.createElement("span");
             text.textContent = name;
-            row.append(radio, text);
-            if (index === profiles.active) {
-                const badge = document.createElement("small");
-                badge.textContent = "사용 중";
-                row.append(badge);
-            }
+            row.append(number, text);
+            row.addEventListener("click", () => switchProfile(index));
             return row;
         }));
+        const kept = copyTarget.value;
+        copyTarget.replaceChildren(...profiles.names.map((name, index) => new Option(`${index + 1} · ${name}`, String(index))));
+        if (kept) copyTarget.value = kept;
     }
-    for (const radio of list.querySelectorAll("input")) radio.checked = Number(radio.value) === profileChoice;
+    [...list.children].forEach((row, index) => row.setAttribute("aria-pressed", String(index === profiles.active)));
+    for (const option of copyTarget.options) option.disabled = Number(option.value) === profiles.active;
+    if (copyTarget.selectedOptions[0]?.disabled) copyTarget.value = String((profiles.active + 1) % profiles.count);
+}
+
+// Switches the device to the profile and loads its key settings and LED setup into the page.
+function switchProfile(target) {
+    if (!profiles || busy || target === profiles.active) return;
+    if (drafts.size && !confirm("적용하지 않은 키 설정 변경이 있습니다. 버리고 프로필을 전환할까요?")) return;
+    void run(async () => {
+        const current = link;
+        profiles = { ...profiles, ...parseProfiles(await current.send(`PFSWITCH ${target}`)) };
+        const loaded = [];
+        for (let index = 0; index < keyNames.length; ++index) loaded.push(await readKey(current, index));
+        const led = await current.send("LEDGET");
+        if (link !== current) return;
+        loaded.forEach((config, index) => { configs[index] = config; });
+        showLed(led);
+        drafts.clear();
+        byId("profile-name").value = profiles.names[profiles.active];
+        indicator("save-status", "자동 저장 대기", "pending");
+        message(`'${profiles.names[target]}' 프로필로 전환했습니다.`, "ok");
+        renderKeyEditor();
+    });
 }
 
 // Every preset the select offers: { value, name, slot }.
@@ -929,8 +944,7 @@ function connectDevice(forcePicker = false, preferredDevice = null) {
             fillSwitchOptions();
             try {
                 await readProfiles(current);
-                profileChoice = profiles.active;
-                byId("profile-name").value = profiles.names[profileChoice];
+                byId("profile-name").value = profiles.names[profiles.active];
             } catch (error) {
                 // Firmware before 0.10.0 has one set of key settings.
                 if (error.message !== "ERR COMMAND") throw error;
@@ -1668,28 +1682,10 @@ byId("profile-name").addEventListener("input", updateControls);
 byId("profile-name").addEventListener("keydown", (event) => {
     if (event.key === "Enter") event.preventDefault();
 });
-byId("profile-switch").addEventListener("click", () => {
-    if (!profiles || profileChoice === profiles.active) return;
-    if (drafts.size && !confirm("적용하지 않은 키 설정 변경이 있습니다. 버리고 프로필을 전환할까요?")) return;
-    const target = profileChoice;
-    void run(async () => {
-        const current = link;
-        profiles = { ...profiles, ...parseProfiles(await current.send(`PFSWITCH ${target}`)) };
-        // The firmware loaded the profile's key settings and LED setup.
-        for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
-        showLed(await current.send("LEDGET"));
-        if (link !== current) return;
-        drafts.clear();
-        indicator("save-status", "자동 저장 대기", "pending");
-        message(`'${profiles.names[target]}' 프로필로 전환했습니다.`, "ok");
-        renderKeyEditor();
-    });
-});
 byId("profile-copy").addEventListener("click", () => {
     if (!profiles) return;
-    const target = profileChoice;
-    if (target !== profiles.active &&
-        !confirm(`'${profiles.names[target]}' 프로필을 지금 설정으로 덮어쓸까요?`)) return;
+    const target = Number(byId("profile-copy-target").value);
+    if (target === profiles.active || !confirm(`'${profiles.names[target]}' 프로필을 지금 설정으로 덮어쓸까요?`)) return;
     void run(async () => {
         profiles = { ...profiles, ...parseProfiles(await link.send(`PFCOPY ${target}`)) };
         message(`지금 설정을 '${profiles.names[target]}' 프로필에 저장했습니다.`, "ok");
@@ -1699,7 +1695,7 @@ byId("profile-copy").addEventListener("click", () => {
 byId("profile-rename").addEventListener("click", () => {
     const name = byId("profile-name").value.trim();
     if (!profiles || !name) return;
-    const target = profileChoice;
+    const target = profiles.active;
     void run(async () => {
         const current = link;
         await current.send("PFNAME");
