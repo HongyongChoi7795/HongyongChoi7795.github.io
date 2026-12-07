@@ -611,17 +611,22 @@ function renderProfiles() {
     if (copyTarget.selectedOptions[0]?.disabled) copyTarget.value = String((profiles.active + 1) % profiles.count);
 }
 
-// Switches the device to the profile and loads its key settings and LED setup into the page.
+// Switches the device to the profile and loads its key settings, switches and LED setup into the page.
 function switchProfile(target) {
     if (!profiles || busy || target === profiles.active) return;
     if (drafts.size && !confirm("적용하지 않은 키 설정 변경이 있습니다. 버리고 프로필을 전환할까요?")) return;
     void run(async () => {
         const current = link;
         profiles = { ...profiles, ...parseProfiles(await current.send(`PFSWITCH ${target}`)) };
+        // Firmware 0.11.0+ keeps switch slots per profile; older firmware returns the shared ones unchanged.
+        const read = [];
+        if (slots) for (let index = 0; index < slotCount; ++index) read.push(parseSlot(await current.send(`SLOT ${index}`), index));
+        const keySlots = slots ? parseKeySlots(await current.send("KEYSW")) : keySlot;
         const loaded = [];
         for (let index = 0; index < keyNames.length; ++index) loaded.push(await readKey(current, index));
         const led = await current.send("LEDGET");
         if (link !== current) return;
+        if (slots) { slots = read; keySlot = keySlots; }
         loaded.forEach((config, index) => { configs[index] = config; });
         showLed(led);
         drafts.clear();
