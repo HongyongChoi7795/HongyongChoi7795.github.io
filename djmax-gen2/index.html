@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
-  <script defer src="app.js?v=16"></script>
+  <script defer src="app.js?v=17"></script>
   <script defer src="firmware-update.js?v=7"></script>
   <script defer src="views.js?v=2"></script>
 </head>
@@ -32,6 +32,7 @@
     <p id="status" role="status">USB 컨트롤러를 연결한 뒤 HID 장치 연결을 누르세요.</p>
     <div class="save-controls">
       <span id="pico-state" class="state" data-tone="pending" role="status" hidden>LED 모듈 없음</span>
+      <span id="profile-state" class="state" data-tone="idle" hidden></span>
       <span id="save-status" class="state" data-tone="idle">저장 대기</span>
       <button id="save" type="button" disabled>지금 저장</button>
     </div>
@@ -41,6 +42,7 @@
     <h2 data-for="keys">래피드 트리거</h2>
     <h2 data-for="calibration">센서 보정</h2>
     <h2 data-for="switch">스위치</h2>
+    <h2 data-for="profiles">프로필</h2>
     <h2 data-for="led">LED</h2>
     <h2 data-for="firmware">업데이트</h2>
   </div>
@@ -193,6 +195,24 @@
       </section>
     </form>
 
+    <section class="panel single" data-for="profiles" aria-labelledby="profiles-heading">
+      <h3 id="profiles-heading" class="visually-hidden">프로필</h3>
+      <p id="profile-status" role="status">장치를 연결하면 프로필을 읽습니다.</p>
+      <fieldset id="profile-controls" disabled>
+        <div id="profile-list" class="profile-list" role="radiogroup" aria-label="프로필 선택"></div>
+        <div class="full-actions">
+          <button id="profile-switch" type="button" class="primary">이 프로필로 전환</button>
+          <button id="profile-copy" type="button">현재 설정을 이 프로필에 복사</button>
+        </div>
+        <div class="preset-save">
+          <label for="profile-name">이름 <input id="profile-name" type="text" autocomplete="off" spellcheck="false"></label>
+          <button id="profile-rename" type="button">이름 변경</button>
+          <p id="profile-hint" class="preset-hint"></p>
+        </div>
+        <p class="switch-note">프로필에는 키마다의 래피드 트리거·작동점·데드존과 LED 설정이 들어갑니다. 센서 보정과 스위치는 모든 프로필이 함께 씁니다. 지금 프로필에서 바꾼 설정은 다른 프로필로 전환할 때 이 프로필에 저장됩니다.</p>
+      </fieldset>
+    </section>
+
     <div class="single" data-for="led">
       <form id="led" class="panel" hidden>
         <p id="led-status">LED 모듈 상태를 확인하려면 장치를 연결하세요.</p>
@@ -219,7 +239,7 @@
         <button id="firmware-cancel" type="button" hidden>취소</button>
       </div>
       <div class="downloads">
-        <a href="firmware/DJMAX_GEN2_Teensy_v0.9.0_Companion.dmgfw" download>업데이트 패키지 0.9.0 (.dmgfw)</a>
+        <a href="firmware/DJMAX_GEN2_Teensy_v0.10.0_Companion.dmgfw" download>업데이트 패키지 0.10.0 (.dmgfw)</a>
         <a href="firmware/DJMAX_GEN2_v0.7.0.dmgfw" download>기존 0.7.0 패키지 다운로드</a>
       </div>
     </section>
@@ -238,6 +258,10 @@
   <button type="button" data-view="switch">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9z"/><path d="M12 2v3M12 19v3"/></svg>
     <span>스위치</span>
+  </button>
+  <button type="button" data-view="profiles">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+    <span>프로필</span>
   </button>
   <button type="button" data-view="led" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>

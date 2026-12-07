@@ -92,6 +92,9 @@ const slotCount = 4;
 const legacyPresetKey = "djmax-gen2-switch-presets";
 const presetNameBytes = 24;
 let presetStorage = null;
+// Firmware 0.10.0+: { active, names } of the device profiles, else null. profileChoice: profile picked in the list.
+let profiles = null;
+let profileChoice = 0;
 // Firmware 0.8.0+: switch slots { travel, points } (points: depth at Hall fraction k/16, k = 1..15, as a share of
 // travel 0..255) and the slot of every key. slots is null for older firmware, which has one switch for all keys.
 let slots = null;
@@ -298,6 +301,7 @@ function renderKeyEditor() {
     });
     renderLimits();
     renderSwitch();
+    renderProfiles();
     renderTravel();
     updateControls();
 }
@@ -341,6 +345,12 @@ function updateControls() {
         presetStorage.count >= presetStorage.max ? `프리셋이 가득 찼습니다 (${presetStorage.max}개). 쓰지 않는 프리셋을 삭제하세요.` :
         nameBytes > presetNameBytes ? "이름이 너무 깁니다. 한글은 8자, 영문은 24자까지입니다." :
         `장치에 저장됩니다 · ${presetStorage.count}/${presetStorage.max}`;
+    const profileNameBytes = new TextEncoder().encode(byId("profile-name").value.trim()).length;
+    byId("profile-controls").disabled = disabled || calibrating || !profiles;
+    byId("profile-switch").disabled = !profiles || profileChoice === profiles.active;
+    byId("profile-rename").disabled = !profiles || !profileNameBytes || profileNameBytes > presetNameBytes ||
+        byId("profile-name").value.trim() === profiles.names[profileChoice];
+    byId("profile-hint").textContent = profileNameBytes > presetNameBytes ? "이름이 너무 깁니다. 한글은 8자, 영문은 24자까지입니다." : "";
     byId("enabled").disabled = ![...selection].some((index) => configs[index]?.span);
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
     byId("bottom-name").textContent = keyNames[selected];
@@ -504,7 +514,7 @@ async function readPresets(current) {
 }
 
 // Name bytes are cut at a character boundary to the firmware's 24 bytes.
-function presetNameData(name) {
+function nameData(name) {
     const bytes = [];
     for (const char of name) {
         const encoded = new TextEncoder().encode(char);
@@ -517,7 +527,7 @@ function presetNameData(name) {
 async function addPreset(current, name, slot) {
     const staged = await current.send(`PNEW ${slot.travel} ${hexOf(slot.points)}`);
     if (staged !== "PSTAGED 0") throw new Error("프리셋 전송 응답을 확인하지 못했습니다.");
-    const bytes = presetNameData(name);
+    const bytes = nameData(name);
     for (let start = 0; start < bytes.length; start += 12) {
         const reply = await current.send(`PNAME ${hexOf(bytes.subarray(start, start + 12))}`);
         if (reply !== `PSTAGED ${Math.min(start + 12, bytes.length)}`) throw new Error("프리셋 이름 전송 응답을 확인하지 못했습니다.");
@@ -544,6 +554,67 @@ async function moveBrowserPresets(current) {
     await readPresets(current);
     localStorage.removeItem(legacyPresetKey);
     return moved;
+}
+
+function parseProfiles(reply) {
+    const [kind, active, count, available] = reply.split(" ").map((field, index) => index ? Number(field) : field);
+    if (kind !== "PROFILES" || !Number.isInteger(active) || !Number.isInteger(count) || active >= count) throw new Error("프로필 응답을 읽지 못했습니다.");
+    return { active, count, available: available === 1 };
+}
+
+async function readProfiles(current) {
+    const state = parseProfiles(await current.send("PROFILES"));
+    const names = [];
+    for (let index = 0; index < state.count; ++index) {
+        const fields = (await current.send(`PFGET ${index}`)).split(" ");
+        if (fields.length !== 3 || fields[0] !== "PROFILE" || Number(fields[1]) !== index || !/^(?:[0-9A-F]{2})+$/.test(fields[2])) {
+            throw new Error("프로필 이름을 읽지 못했습니다.");
+        }
+        names.push(new TextDecoder().decode(bytesOf(fields[2])));
+    }
+    profiles = { ...state, names };
+}
+
+function renderProfiles() {
+    const state = byId("profile-state");
+    state.hidden = !profiles;
+    if (profiles) indicator("profile-state", profiles.names[profiles.active], "ok");
+    byId("profile-status").textContent = !ready ? "장치를 연결하면 프로필을 읽습니다." :
+        !profiles ? "프로필을 쓰려면 업데이트에서 펌웨어를 0.10.0 이상으로 업데이트하세요." :
+        !profiles.available ? "이 장치는 프로필 저장 공간을 쓸 수 없습니다." :
+        `지금 프로필 · ${profiles.names[profiles.active]}`;
+    const list = byId("profile-list");
+    if (!profiles) {
+        list.replaceChildren();
+        return;
+    }
+    if (list.children.length !== profiles.count || [...list.children].some((row, index) => row.dataset.name !== profiles.names[index] ||
+        row.dataset.active !== String(index === profiles.active))) {
+        list.replaceChildren(...profiles.names.map((name, index) => {
+            const row = document.createElement("label");
+            row.dataset.name = name;
+            row.dataset.active = String(index === profiles.active);
+            const radio = document.createElement("input");
+            radio.type = "radio";
+            radio.name = "profile";
+            radio.value = String(index);
+            radio.addEventListener("change", () => {
+                profileChoice = index;
+                byId("profile-name").value = profiles.names[index];
+                updateControls();
+            });
+            const text = document.createElement("span");
+            text.textContent = name;
+            row.append(radio, text);
+            if (index === profiles.active) {
+                const badge = document.createElement("small");
+                badge.textContent = "사용 중";
+                row.append(badge);
+            }
+            return row;
+        }));
+    }
+    for (const radio of list.querySelectorAll("input")) radio.checked = Number(radio.value) === profileChoice;
 }
 
 // Every preset the select offers: { value, name, slot }.
@@ -771,6 +842,7 @@ async function disconnect(text, tone = "idle") {
     keySlot = keyNames.map(() => 0);
     userSwitches = [];
     presetStorage = null;
+    profiles = null;
     fillSwitchOptions();
     byId("probe-results").hidden = byId("probe-review").hidden = true;
     probeText(probeIdleText);
@@ -855,6 +927,14 @@ function connectDevice(forcePicker = false, preferredDevice = null) {
                 if (error.message !== "ERR COMMAND") throw error;
             }
             fillSwitchOptions();
+            try {
+                await readProfiles(current);
+                profileChoice = profiles.active;
+                byId("profile-name").value = profiles.names[profileChoice];
+            } catch (error) {
+                // Firmware before 0.10.0 has one set of key settings.
+                if (error.message !== "ERR COMMAND") throw error;
+            }
             for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
             showLed(await current.send("LEDGET"));
             ready = true;
@@ -1581,6 +1661,57 @@ byId("preset-save").addEventListener("click", () => {
         byId("preset-name").value = "";
         fillSwitchOptions(`user:${userSwitches.length - 1}`);
         message(`'${name}' 프리셋을 장치에 저장했습니다. 키를 고르고 선택한 키에 적용을 누르세요.`, "ok");
+        renderKeyEditor();
+    });
+});
+byId("profile-name").addEventListener("input", updateControls);
+byId("profile-name").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") event.preventDefault();
+});
+byId("profile-switch").addEventListener("click", () => {
+    if (!profiles || profileChoice === profiles.active) return;
+    if (drafts.size && !confirm("적용하지 않은 키 설정 변경이 있습니다. 버리고 프로필을 전환할까요?")) return;
+    const target = profileChoice;
+    void run(async () => {
+        const current = link;
+        profiles = { ...profiles, ...parseProfiles(await current.send(`PFSWITCH ${target}`)) };
+        // The firmware loaded the profile's key settings and LED setup.
+        for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
+        showLed(await current.send("LEDGET"));
+        if (link !== current) return;
+        drafts.clear();
+        indicator("save-status", "자동 저장 대기", "pending");
+        message(`'${profiles.names[target]}' 프로필로 전환했습니다.`, "ok");
+        renderKeyEditor();
+    });
+});
+byId("profile-copy").addEventListener("click", () => {
+    if (!profiles) return;
+    const target = profileChoice;
+    if (target !== profiles.active &&
+        !confirm(`'${profiles.names[target]}' 프로필을 지금 설정으로 덮어쓸까요?`)) return;
+    void run(async () => {
+        profiles = { ...profiles, ...parseProfiles(await link.send(`PFCOPY ${target}`)) };
+        message(`지금 설정을 '${profiles.names[target]}' 프로필에 저장했습니다.`, "ok");
+        renderKeyEditor();
+    });
+});
+byId("profile-rename").addEventListener("click", () => {
+    const name = byId("profile-name").value.trim();
+    if (!profiles || !name) return;
+    const target = profileChoice;
+    void run(async () => {
+        const current = link;
+        await current.send("PFNAME");
+        const bytes = nameData(name);
+        for (let start = 0; start < bytes.length; start += 12) {
+            const reply = await current.send(`PFNAME ${hexOf(bytes.subarray(start, start + 12))}`);
+            if (reply !== `PFSTAGED ${Math.min(start + 12, bytes.length)}`) throw new Error("프로필 이름 전송 응답을 확인하지 못했습니다.");
+        }
+        await current.send(`PFRENAME ${target}`);
+        await readProfiles(current);
+        if (link !== current) return;
+        message(`프로필 이름을 '${profiles.names[target]}'(으)로 바꿨습니다.`, "ok");
         renderKeyEditor();
     });
 });
