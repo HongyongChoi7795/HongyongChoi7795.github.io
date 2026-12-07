@@ -98,8 +98,8 @@ let presetStorage = null;
 let profiles = null;
 // Firmware 0.12.0+: HID usage each key sends in the active profile (0 = nothing), else null.
 let keyMap = null;
-// Row waiting for a key press in the keymap view: { index, code }, else null.
-let keyCapture = null;
+// Key assignment edited on the page but not applied yet, else null.
+let keyMapDraft = null;
 // Firmware 0.8.0+: switch slots { travel, points } (points: depth at Hall fraction k/16, k = 1..15, as a share of
 // travel 0..255) and the slot of every key. slots is null for older firmware, which has one switch for all keys.
 let slots = null;
@@ -122,10 +122,7 @@ const keys = keyNames.map((name, index) => {
     button.append(label, detail, meter);
     button.addEventListener("click", () => {
         const view = document.body.dataset.view;
-        if (view === "keymap") {
-            selectOnly(index);
-            toggleCapture(index);
-        } else if (view === "calibration") selectOnly(index);
+        if (view === "calibration" || view === "keymap") selectOnly(index);
         else if (!selection.has(index)) {
             selection.add(index);
             selected = index;
@@ -362,9 +359,12 @@ function updateControls() {
         byId("profile-name").value.trim() === profiles.names[profiles.active];
     byId("profile-hint").textContent = profileNameBytes > presetNameBytes ? "이름이 너무 깁니다. 한글은 8자, 영문은 24자까지입니다." : "";
     byId("keymap-controls").disabled = disabled || calibrating || !keyMap;
-    byId("keymap-reset").disabled = !keyMap || keyMap.every((usage, index) => usage === defaultUsages[index]);
-    byId("keymap-default").disabled = !keyMap || keyMap[selected] === defaultUsages[selected];
-    byId("keymap-none").disabled = !keyMap || keyMap[selected] === 0;
+    const shown = shownKeyMap();
+    byId("keymap-reset").disabled = !keyMap || shown.every((usage, index) => usage === defaultUsages[index]);
+    byId("keymap-default").disabled = !keyMap || shown[selected] === defaultUsages[selected];
+    byId("keymap-none").disabled = !keyMap || shown[selected] === 0;
+    byId("keymap-apply").disabled = !keyMap || !keyMapDraft;
+    byId("keymap-discard").disabled = !keyMap || !keyMapDraft;
     const keyboardOff = disabled || calibrating || !keyMap;
     for (const { button } of keyboardKeys) button.disabled = keyboardOff;
     byId("enabled").disabled = ![...selection].some((index) => configs[index]?.span);
@@ -632,7 +632,7 @@ function renderProfiles() {
 // Switches the device to the profile and loads its key settings, switches and LED setup into the page.
 function switchProfile(target) {
     if (!profiles || busy || target === profiles.active) return;
-    if (drafts.size && !confirm("적용하지 않은 키 설정 변경이 있습니다. 버리고 프로필을 전환할까요?")) return;
+    if ((drafts.size || keyMapDraft) && !confirm("적용하지 않은 설정 변경이 있습니다. 버리고 프로필을 전환할까요?")) return;
     void run(async () => {
         const current = link;
         profiles = { ...profiles, ...parseProfiles(await current.send(`PFSWITCH ${target}`)) };
@@ -648,7 +648,7 @@ function switchProfile(target) {
         if (link !== current) return;
         if (slots) { slots = read; keySlot = keySlots; }
         if (keyMap) keyMap = map;
-        keyCapture = null;
+        keyMapDraft = null;
         loaded.forEach((config, index) => { configs[index] = config; });
         showLed(led);
         drafts.clear();
@@ -665,40 +665,24 @@ function switchProfile(target) {
     });
 }
 
-// HID keyboard usages the device can send: { usage, code (KeyboardEvent.code, if a key types it), label, group }.
-const usageTable = (() => {
-    const list = [];
-    const add = (group, usage, code, label) => list.push({ usage, code, label, group });
-    for (let index = 0; index < 26; ++index) {
-        const letter = String.fromCharCode(65 + index);
-        add("문자·숫자", 0x04 + index, `Key${letter}`, letter);
-    }
-    for (let digit = 1; digit <= 10; ++digit) add("문자·숫자", 0x1d + digit, `Digit${digit % 10}`, String(digit % 10));
-    [[0x28, "Enter", "Enter"], [0x29, "Escape", "Esc"], [0x2a, "Backspace", "Backspace"], [0x2b, "Tab", "Tab"],
-        [0x2c, "Space", "Space"], [0x2d, "Minus", "-"], [0x2e, "Equal", "="], [0x2f, "BracketLeft", "["],
-        [0x30, "BracketRight", "]"], [0x31, "Backslash", "\\"], [0x33, "Semicolon", ";"], [0x34, "Quote", "'"],
-        [0x35, "Backquote", "`"], [0x36, "Comma", ","], [0x37, "Period", "."], [0x38, "Slash", "/"],
-        [0x39, "CapsLock", "Caps Lock"], [0x64, "IntlBackslash", "\\ (ISO 자판)"], [0x65, "ContextMenu", "메뉴"]]
-        .forEach(([usage, code, label]) => add("기호·편집", usage, code, label));
-    for (let index = 0; index < 12; ++index) add("기능 키", 0x3a + index, `F${index + 1}`, `F${index + 1}`);
-    for (let index = 0; index < 12; ++index) add("기능 키", 0x68 + index, `F${index + 13}`, `F${index + 13}`);
-    [[0x46, "PrintScreen", "Print Screen"], [0x47, "ScrollLock", "Scroll Lock"], [0x48, "Pause", "Pause"],
-        [0x49, "Insert", "Insert"], [0x4a, "Home", "Home"], [0x4b, "PageUp", "Page Up"], [0x4c, "Delete", "Delete"],
-        [0x4d, "End", "End"], [0x4e, "PageDown", "Page Down"], [0x4f, "ArrowRight", "→"], [0x50, "ArrowLeft", "←"],
-        [0x51, "ArrowDown", "↓"], [0x52, "ArrowUp", "↑"]]
-        .forEach(([usage, code, label]) => add("이동", usage, code, label));
-    add("숫자패드", 0x53, "NumLock", "Num Lock");
-    [[0x54, "Divide", "/"], [0x55, "Multiply", "*"], [0x56, "Subtract", "-"], [0x57, "Add", "+"], [0x58, "Enter", "Enter"]]
-        .forEach(([usage, code, label]) => add("숫자패드", usage, `Numpad${code}`, `Num ${label}`));
-    for (let digit = 1; digit <= 10; ++digit) add("숫자패드", 0x58 + digit, `Numpad${digit % 10}`, `Num ${digit % 10}`);
-    add("숫자패드", 0x63, "NumpadDecimal", "Num .");
-    add("숫자패드", 0x67, "NumpadEqual", "Num =");
-    ["Control", "Shift", "Alt", "Meta"].forEach((name, index) => {
-        const label = name === "Control" ? "Ctrl" : name === "Meta" ? "Win" : name;
-        add("조합 키", 0xe0 + index, `${name}Left`, `왼쪽 ${label}`);
-        add("조합 키", 0xe4 + index, `${name}Right`, `오른쪽 ${label}`);
+// Names of the HID keyboard usages on the on-screen keyboard.
+const usageNames = (() => {
+    const names = new Map();
+    for (let index = 0; index < 26; ++index) names.set(0x04 + index, String.fromCharCode(65 + index));
+    for (let digit = 1; digit <= 10; ++digit) names.set(0x1d + digit, String(digit % 10));
+    [[0x28, "Enter"], [0x29, "Esc"], [0x2a, "Backspace"], [0x2b, "Tab"], [0x2c, "Space"], [0x2d, "-"], [0x2e, "="],
+        [0x2f, "["], [0x30, "]"], [0x31, "\\"], [0x33, ";"], [0x34, "'"], [0x35, "`"], [0x36, ","], [0x37, "."], [0x38, "/"],
+        [0x39, "Caps Lock"], [0x65, "메뉴"], [0x46, "Print Screen"], [0x47, "Scroll Lock"], [0x48, "Pause"],
+        [0x49, "Insert"], [0x4a, "Home"], [0x4b, "Page Up"], [0x4c, "Delete"], [0x4d, "End"], [0x4e, "Page Down"],
+        [0x4f, "→"], [0x50, "←"], [0x51, "↓"], [0x52, "↑"], [0x53, "Num Lock"], [0x54, "Num /"], [0x55, "Num *"],
+        [0x56, "Num -"], [0x57, "Num +"], [0x58, "Num Enter"], [0x63, "Num ."]].forEach(([usage, name]) => names.set(usage, name));
+    for (let index = 0; index < 12; ++index) names.set(0x3a + index, `F${index + 1}`);
+    for (let digit = 1; digit <= 10; ++digit) names.set(0x58 + digit, `Num ${digit % 10}`);
+    ["Ctrl", "Shift", "Alt", "Win"].forEach((name, index) => {
+        names.set(0xe0 + index, `왼쪽 ${name}`);
+        names.set(0xe4 + index, `오른쪽 ${name}`);
     });
-    return list;
+    return names;
 })();
 const defaultUsages = [0xe1, 0x04, 0x16, 0x07, 0x06, 0x36, 0x0f, 0x33, 0x34, 0xe5];
 
@@ -711,23 +695,28 @@ function parseKeyMap(reply) {
     return usages;
 }
 
+// A usage set on the device another way (an older page, the PC companion) shows as its code.
 function usageLabel(usage) {
     if (!usage) return "없음";
-    return usageTable.find((entry) => entry.usage === usage)?.label || `키 코드 0x${usage.toString(16).padStart(2, "0").toUpperCase()}`;
+    return usageNames.get(usage) || `키 코드 0x${usage.toString(16).padStart(2, "0").toUpperCase()}`;
 }
 
 // Short form of a usage for the keycaps.
 const keycapNames = {
-    0x2a: "BkSp", 0x39: "Caps", 0x46: "PrtSc", 0x47: "ScrLk", 0x4b: "PgUp", 0x4e: "PgDn", 0x53: "NumLk", 0x64: "\\", 0x65: "Menu",
+    0x2a: "BkSp", 0x39: "Caps", 0x46: "PrtSc", 0x47: "ScrLk", 0x4b: "PgUp", 0x4e: "PgDn", 0x53: "NumLk", 0x65: "Menu",
     0xe0: "L Ctrl", 0xe1: "L Shift", 0xe2: "L Alt", 0xe3: "L Win", 0xe4: "R Ctrl", 0xe5: "R Shift", 0xe6: "R Alt", 0xe7: "R Win"
 };
+// The assignment the page shows: the unapplied draft, else the device's.
+function shownKeyMap() {
+    return keyMapDraft || keyMap || defaultUsages;
+}
 function keycapUsage(index) {
-    const usage = keyMap ? keyMap[index] : defaultUsages[index];
+    const usage = shownKeyMap()[index];
     return usage ? keycapNames[usage] || usageLabel(usage) : "—";
 }
 
 // On-screen keyboard (ANSI tenkeyless plus numpad) in key units: [usage, x, y, width, height, label]. Clicking a
-// key assigns it to the selected track. Usages without a key on it are listed below the keyboard.
+// key sets it for the selected track in the draft; the apply button sends the draft.
 const keyboardLayout = (() => {
     const keys = [];
     const row = (y, x, ...entries) => {
@@ -756,109 +745,71 @@ const keyboardLayout = (() => {
 const keyboardKeys = [];
 (() => {
     const board = byId("keymap-keyboard");
-    const place = (parent, usage, label) => {
+    for (const [usage, x, y, width, height, label] of keyboardLayout) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "board-key";
-        button.dataset.usage = String(usage);
         button.textContent = label ?? (keycapNames[usage] || usageLabel(usage));
         button.title = usageLabel(usage);
         button.setAttribute("aria-label", usageLabel(usage));
+        button.style.gridColumn = `${x * 4 + 1} / span ${width * 4}`;
+        button.style.gridRow = `${y * 4 + 1} / span ${height * 4}`;
         const used = document.createElement("small");
         button.append(used);
         button.addEventListener("click", () => setUsage(selected, usage));
-        parent.append(button);
+        board.append(button);
         keyboardKeys.push({ button, used, usage });
-        return button;
-    };
-    for (const [usage, x, y, width, height, label] of keyboardLayout) {
-        const button = place(board, usage, label);
-        button.style.gridColumn = `${x * 4 + 1} / span ${width * 4}`;
-        button.style.gridRow = `${y * 4 + 1} / span ${height * 4}`;
     }
-    const onBoard = new Set(keyboardLayout.map(([usage]) => usage));
-    for (const entry of usageTable) if (!onBoard.has(entry.usage)) place(byId("keymap-extra"), entry.usage, entry.label);
 })();
 
-function setUsage(index, usage) {
-    keyCapture = null;
-    sendKeyMap(keyMap.map((value, key) => key === index ? usage : value));
+function setDraft(next) {
+    keyMapDraft = next.every((usage, index) => usage === keyMap[index]) ? null : next;
+    renderKeyEditor();
 }
 
-// Clicking a keycap in the keymap view selects it and waits for the key to assign; clicking it again cancels.
-function toggleCapture(index) {
-    keyCapture = ready && keyMap && !busy && keyCapture?.index !== index ? { index, code: null } : null;
+function setUsage(index, usage) {
+    setDraft(shownKeyMap().map((value, key) => key === index ? usage : value));
 }
 
 function renderKeyMap() {
-    if (!ready || !keyMap || document.body.dataset.view !== "keymap") keyCapture = null;
     const status = byId("keymap-status");
+    const changed = keyMapDraft ? keyMapDraft.filter((usage, index) => usage !== keyMap[index]).length : 0;
     status.textContent = !ready ? "장치를 연결하면 키마다 보내는 키를 읽습니다." :
         !keyMap ? "키 할당을 바꾸려면 업데이트에서 펌웨어를 0.12.0 이상으로 업데이트하세요." :
+        changed ? `적용하지 않은 변경이 ${changed}개 있습니다.` :
         profiles ? `'${profiles.names[profiles.active]}' 프로필의 키 할당입니다.` : "장치의 키 할당입니다.";
-    const usage = keyMap ? keyMap[selected] : defaultUsages[selected];
+    status.dataset.tone = changed ? "pending" : "idle";
+    const map = shownKeyMap();
+    const usage = map[selected];
     byId("keymap-key").textContent = keyNames[selected];
     byId("keyboard-target").textContent = keyNames[selected];
     byId("keymap-value").textContent = usageLabel(usage);
-    const capture = byId("keymap-capture");
-    const waiting = keyCapture?.index === selected;
-    capture.setAttribute("aria-pressed", String(waiting));
-    capture.textContent = waiting ? "지정할 키를 누르세요 · Esc 취소" : "키를 눌러서 지정";
-    byId("keymap-current").dataset.waiting = String(waiting);
-    keys.forEach(({ button }, index) => { button.dataset.capturing = String(keyCapture?.index === index); });
+    byId("keymap-current").dataset.draft = String(Boolean(keyMap) && usage !== keyMap[selected]);
+    byId("keymap-apply").textContent = changed ? `키 할당 적용 · ${changed}개` : "키 할당 적용";
+    keys.forEach(({ button }, index) => {
+        if (document.body.dataset.view === "keymap") button.dataset.draft = String(Boolean(keyMap) && map[index] !== keyMap[index]);
+    });
     // The selected track's key is highlighted; keys other tracks send carry their track labels.
-    const map = keyMap || defaultUsages;
     for (const { button, used, usage: key } of keyboardKeys) {
         button.setAttribute("aria-pressed", String(key === usage));
         used.textContent = map.flatMap((value, index) => value === key && index !== selected ? [keyLabels[index]] : []).join(" ");
     }
 }
 
-function sendKeyMap(next) {
+byId("keymap-none").addEventListener("click", () => setUsage(selected, 0));
+byId("keymap-default").addEventListener("click", () => setUsage(selected, defaultUsages[selected]));
+byId("keymap-reset").addEventListener("click", () => setDraft([...defaultUsages]));
+byId("keymap-discard").addEventListener("click", () => setDraft([...keyMap]));
+byId("keymap-apply").addEventListener("click", () => {
+    const next = keyMapDraft;
     void run(async () => {
         const current = link;
         const reply = parseKeyMap(await current.send(`KEYMAP ${next.join(" ")}`));
         if (link !== current) return;
         keyMap = reply;
-        message("키 할당을 저장했습니다.", "ok");
+        keyMapDraft = null;
+        message("키 할당을 적용했습니다.", "ok");
     }).finally(renderKeyEditor);
-}
-
-// While a key waits, the next key typed is taken on release (so the controller's own keys are up when it saves).
-window.addEventListener("keydown", (event) => {
-    if (!keyCapture) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.code === "Escape") {
-        keyCapture = null;
-        renderKeyEditor();
-        return;
-    }
-    keyCapture.code = event.code;
-}, true);
-window.addEventListener("keyup", (event) => {
-    if (!keyCapture || event.code !== keyCapture.code) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const { index } = keyCapture;
-    const entry = usageTable.find((candidate) => candidate.code === event.code);
-    if (!entry) {
-        keyCapture = null;
-        message("이 키는 장치에서 보낼 수 없습니다. 목록에서 고르세요.", "error");
-        renderKeyEditor();
-        return;
-    }
-    setUsage(index, entry.usage);
-}, true);
-byId("keymap-capture").addEventListener("click", () => {
-    toggleCapture(selected);
-    renderKeyEditor();
-});
-byId("keymap-none").addEventListener("click", () => setUsage(selected, 0));
-byId("keymap-default").addEventListener("click", () => setUsage(selected, defaultUsages[selected]));
-byId("keymap-reset").addEventListener("click", () => {
-    keyCapture = null;
-    sendKeyMap(defaultUsages);
 });
 
 // Every preset the select offers: { value, name, slot }.
@@ -1085,7 +1036,7 @@ async function disconnect(text, tone = "idle") {
     slots = null;
     keySlot = keyNames.map(() => 0);
     keyMap = null;
-    keyCapture = null;
+    keyMapDraft = null;
     userSwitches = [];
     presetStorage = null;
     profiles = null;

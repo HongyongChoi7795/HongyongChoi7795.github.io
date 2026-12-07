@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
-  <script defer src="app.js?v=24"></script>
+  <script defer src="app.js?v=25"></script>
   <script defer src="firmware-update.js?v=7"></script>
   <script defer src="views.js?v=2"></script>
 </head>
@@ -224,13 +224,16 @@
           <span id="keymap-key">Track LS</span>
           <strong id="keymap-value">왼쪽 Shift</strong>
         </div>
-        <button id="keymap-capture" type="button" class="primary panel-action">키를 눌러서 지정</button>
         <button id="keymap-none" type="button" class="keymap-none">아무 키도 보내지 않기</button>
         <div class="full-actions">
           <button id="keymap-default" type="button">이 키 기본값</button>
           <button id="keymap-reset" type="button">전체 기본 배치</button>
         </div>
-        <p class="switch-note">위에서 트랙을 누르면 바로 지정 대기 상태가 됩니다. 아래 키보드에서 고르거나 실제 키보드에서 원하는 키를 누르면 지금 프로필에 저장됩니다. Esc를 누르면 대기가 취소됩니다. 저장하는 동안 컨트롤러의 키는 모두 놓아 주세요.</p>
+        <div class="full-actions">
+          <button id="keymap-discard" type="button">변경 취소</button>
+          <button id="keymap-apply" type="button" class="primary">키 할당 적용</button>
+        </div>
+        <p class="switch-note">위에서 트랙을 고르고 아래 키보드에서 보낼 키를 누르세요. 여러 트랙을 바꾼 뒤 <b>키 할당 적용</b>을 누르면 지금 프로필에 저장됩니다. 적용하는 동안 컨트롤러의 키는 모두 놓아 주세요.</p>
       </fieldset>
     </section>
 
@@ -239,7 +242,6 @@
       <div class="keyboard-scroll">
         <div id="keymap-keyboard" class="keyboard" role="group" aria-labelledby="keyboard-heading"></div>
       </div>
-      <div id="keymap-extra" class="keyboard-extra" role="group" aria-label="그 밖의 키"></div>
     </section>
 
     <div class="single" data-for="led">
