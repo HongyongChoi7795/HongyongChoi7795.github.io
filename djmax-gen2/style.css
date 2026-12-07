@@ -20,6 +20,7 @@ a { color: var(--accent); }
 body[data-view="keys"] [data-for]:not([data-for~="keys"]),
 body[data-view="calibration"] [data-for]:not([data-for~="calibration"]),
 body[data-view="switch"] [data-for]:not([data-for~="switch"]),
+body[data-view="keymap"] [data-for]:not([data-for~="keymap"]),
 body[data-view="led"] [data-for]:not([data-for~="led"]),
 body[data-view="firmware"] [data-for]:not([data-for~="firmware"]) { display: none; }
 
@@ -152,6 +153,12 @@ output { color: var(--accent); font: 700 .88rem ui-monospace, monospace; white-s
 .switch-custom label { display: flex; align-items: center; justify-content: space-between; gap: .8rem; font-size: .86rem; }
 .switch-note { margin-top: 1rem; font-size: .82rem; }
 .switch-note b { color: var(--fg); font-weight: 600; }
+.keymap-list { display: grid; gap: .5rem; margin-top: 1rem; }
+.keymap-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; align-items: center; gap: .6rem; }
+.keymap-row > span { font-weight: 600; font-size: .92rem; }
+.keymap-row select { min-width: 0; width: 100%; }
+.keymap-row button { white-space: nowrap; }
+.keymap-row button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
 
 /* Curve measurement */
 .probe { display: grid; gap: .7rem; margin-top: 1.3rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font-size: .86rem; }

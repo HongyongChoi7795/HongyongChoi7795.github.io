@@ -94,6 +94,10 @@ const presetNameBytes = 24;
 let presetStorage = null;
 // Firmware 0.10.0+: { active, count, available, names } of the device profiles, else null.
 let profiles = null;
+// Firmware 0.12.0+: HID usage each key sends in the active profile (0 = nothing), else null.
+let keyMap = null;
+// Row waiting for a key press in the keymap view: { index, code }, else null.
+let keyCapture = null;
 // Firmware 0.8.0+: switch slots { travel, points } (points: depth at Hall fraction k/16, k = 1..15, as a share of
 // travel 0..255) and the slot of every key. slots is null for older firmware, which has one switch for all keys.
 let slots = null;
@@ -301,6 +305,7 @@ function renderKeyEditor() {
     renderLimits();
     renderSwitch();
     renderProfiles();
+    renderKeyMap();
     renderTravel();
     updateControls();
 }
@@ -349,6 +354,8 @@ function updateControls() {
     byId("profile-rename").disabled = !profiles || !profileNameBytes || profileNameBytes > presetNameBytes ||
         byId("profile-name").value.trim() === profiles.names[profiles.active];
     byId("profile-hint").textContent = profileNameBytes > presetNameBytes ? "이름이 너무 깁니다. 한글은 8자, 영문은 24자까지입니다." : "";
+    byId("keymap-controls").disabled = disabled || calibrating || !keyMap;
+    byId("keymap-reset").disabled = !keyMap || keyMap.every((usage, index) => usage === defaultUsages[index]);
     byId("enabled").disabled = ![...selection].some((index) => configs[index]?.span);
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
     byId("bottom-name").textContent = keyNames[selected];
@@ -622,11 +629,15 @@ function switchProfile(target) {
         const read = [];
         if (slots) for (let index = 0; index < slotCount; ++index) read.push(parseSlot(await current.send(`SLOT ${index}`), index));
         const keySlots = slots ? parseKeySlots(await current.send("KEYSW")) : keySlot;
+        // Firmware 0.12.0+ keeps key usages per profile.
+        const map = keyMap ? parseKeyMap(await current.send("KEYMAP")) : null;
         const loaded = [];
         for (let index = 0; index < keyNames.length; ++index) loaded.push(await readKey(current, index));
         const led = await current.send("LEDGET");
         if (link !== current) return;
         if (slots) { slots = read; keySlot = keySlots; }
+        if (keyMap) keyMap = map;
+        keyCapture = null;
         loaded.forEach((config, index) => { configs[index] = config; });
         showLed(led);
         drafts.clear();
@@ -642,6 +653,149 @@ function switchProfile(target) {
         renderKeyEditor();
     });
 }
+
+// HID keyboard usages the device can send: { usage, code (KeyboardEvent.code, if a key types it), label, group }.
+const usageTable = (() => {
+    const list = [];
+    const add = (group, usage, code, label) => list.push({ usage, code, label, group });
+    for (let index = 0; index < 26; ++index) {
+        const letter = String.fromCharCode(65 + index);
+        add("문자·숫자", 0x04 + index, `Key${letter}`, letter);
+    }
+    for (let digit = 1; digit <= 10; ++digit) add("문자·숫자", 0x1d + digit, `Digit${digit % 10}`, String(digit % 10));
+    [[0x28, "Enter", "Enter"], [0x29, "Escape", "Esc"], [0x2a, "Backspace", "Backspace"], [0x2b, "Tab", "Tab"],
+        [0x2c, "Space", "Space"], [0x2d, "Minus", "-"], [0x2e, "Equal", "="], [0x2f, "BracketLeft", "["],
+        [0x30, "BracketRight", "]"], [0x31, "Backslash", "\\"], [0x33, "Semicolon", ";"], [0x34, "Quote", "'"],
+        [0x35, "Backquote", "`"], [0x36, "Comma", ","], [0x37, "Period", "."], [0x38, "Slash", "/"],
+        [0x39, "CapsLock", "Caps Lock"], [0x64, "IntlBackslash", "\\ (ISO 자판)"], [0x65, "ContextMenu", "메뉴"]]
+        .forEach(([usage, code, label]) => add("기호·편집", usage, code, label));
+    for (let index = 0; index < 12; ++index) add("기능 키", 0x3a + index, `F${index + 1}`, `F${index + 1}`);
+    for (let index = 0; index < 12; ++index) add("기능 키", 0x68 + index, `F${index + 13}`, `F${index + 13}`);
+    [[0x46, "PrintScreen", "Print Screen"], [0x47, "ScrollLock", "Scroll Lock"], [0x48, "Pause", "Pause"],
+        [0x49, "Insert", "Insert"], [0x4a, "Home", "Home"], [0x4b, "PageUp", "Page Up"], [0x4c, "Delete", "Delete"],
+        [0x4d, "End", "End"], [0x4e, "PageDown", "Page Down"], [0x4f, "ArrowRight", "→"], [0x50, "ArrowLeft", "←"],
+        [0x51, "ArrowDown", "↓"], [0x52, "ArrowUp", "↑"]]
+        .forEach(([usage, code, label]) => add("이동", usage, code, label));
+    add("숫자패드", 0x53, "NumLock", "Num Lock");
+    [[0x54, "Divide", "/"], [0x55, "Multiply", "*"], [0x56, "Subtract", "-"], [0x57, "Add", "+"], [0x58, "Enter", "Enter"]]
+        .forEach(([usage, code, label]) => add("숫자패드", usage, `Numpad${code}`, `Num ${label}`));
+    for (let digit = 1; digit <= 10; ++digit) add("숫자패드", 0x58 + digit, `Numpad${digit % 10}`, `Num ${digit % 10}`);
+    add("숫자패드", 0x63, "NumpadDecimal", "Num .");
+    add("숫자패드", 0x67, "NumpadEqual", "Num =");
+    ["Control", "Shift", "Alt", "Meta"].forEach((name, index) => {
+        const label = name === "Control" ? "Ctrl" : name === "Meta" ? "Win" : name;
+        add("조합 키", 0xe0 + index, `${name}Left`, `왼쪽 ${label}`);
+        add("조합 키", 0xe4 + index, `${name}Right`, `오른쪽 ${label}`);
+    });
+    return list;
+})();
+const defaultUsages = [0xe1, 0x04, 0x16, 0x07, 0x06, 0x36, 0x0f, 0x33, 0x34, 0xe5];
+
+function parseKeyMap(reply) {
+    const [kind, ...fields] = reply.split(" ");
+    const usages = fields.map(Number);
+    if (kind !== "KEYMAP" || usages.length !== keyNames.length || !usages.every((usage) => Number.isInteger(usage) && usage >= 0 && usage <= 255)) {
+        throw new Error("키 할당 응답을 읽지 못했습니다.");
+    }
+    return usages;
+}
+
+function usageLabel(usage) {
+    if (!usage) return "없음";
+    return usageTable.find((entry) => entry.usage === usage)?.label || `키 코드 0x${usage.toString(16).padStart(2, "0").toUpperCase()}`;
+}
+
+// One row per key: the physical key, a select of every usage, and a button that takes the next key pressed.
+const keyMapRows = keyNames.map((name, index) => {
+    const row = document.createElement("div");
+    row.className = "keymap-row";
+    const label = document.createElement("span");
+    label.textContent = name;
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `${name} 자리에서 보낼 키`);
+    const groups = new Map();
+    select.append(new Option("없음", "0"));
+    for (const entry of usageTable) {
+        if (!groups.has(entry.group)) {
+            const group = document.createElement("optgroup");
+            group.label = entry.group;
+            groups.set(entry.group, group);
+            select.append(group);
+        }
+        groups.get(entry.group).append(new Option(entry.label, String(entry.usage)));
+    }
+    select.addEventListener("change", () => {
+        keyCapture = null;
+        sendKeyMap(keyMap.map((usage, key) => key === index ? Number(select.value) : usage));
+    });
+    const capture = document.createElement("button");
+    capture.type = "button";
+    capture.addEventListener("click", () => {
+        keyCapture = keyCapture?.index === index ? null : { index, code: null };
+        renderKeyMap();
+    });
+    row.append(label, select, capture);
+    byId("keymap-list").append(row);
+    return { select, capture };
+});
+
+function renderKeyMap() {
+    if (!ready || !keyMap) keyCapture = null;
+    const status = byId("keymap-status");
+    status.textContent = !ready ? "장치를 연결하면 키마다 보내는 키를 읽습니다." :
+        !keyMap ? "키 할당을 바꾸려면 업데이트에서 펌웨어를 0.12.0 이상으로 업데이트하세요." :
+        keyCapture ? `${keyNames[keyCapture.index]} 자리에 지정할 키를 누르세요. Esc를 누르면 취소합니다.` :
+        profiles ? `'${profiles.names[profiles.active]}' 프로필의 키 할당입니다.` : "장치의 키 할당입니다.";
+    keyMapRows.forEach(({ select, capture }, index) => {
+        const usage = keyMap ? keyMap[index] : defaultUsages[index];
+        if (![...select.options].some((option) => option.value === String(usage))) select.append(new Option(usageLabel(usage), String(usage)));
+        select.value = String(usage);
+        const waiting = keyCapture?.index === index;
+        capture.setAttribute("aria-pressed", String(waiting));
+        capture.textContent = waiting ? "키를 누르세요…" : "눌러서 지정";
+    });
+}
+
+function sendKeyMap(next) {
+    void run(async () => {
+        const current = link;
+        const reply = parseKeyMap(await current.send(`KEYMAP ${next.join(" ")}`));
+        if (link !== current) return;
+        keyMap = reply;
+        message("키 할당을 저장했습니다.", "ok");
+    }).finally(renderKeyMap);
+}
+
+// While a row waits, the next key typed is taken on release (so the controller's own keys are up when it saves).
+window.addEventListener("keydown", (event) => {
+    if (!keyCapture) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.code === "Escape") {
+        keyCapture = null;
+        renderKeyMap();
+        return;
+    }
+    keyCapture.code = event.code;
+}, true);
+window.addEventListener("keyup", (event) => {
+    if (!keyCapture || event.code !== keyCapture.code) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { index } = keyCapture;
+    keyCapture = null;
+    const entry = usageTable.find((candidate) => candidate.code === event.code);
+    if (!entry) {
+        message("이 키는 장치에서 보낼 수 없습니다. 목록에서 고르세요.", "error");
+        renderKeyMap();
+        return;
+    }
+    sendKeyMap(keyMap.map((usage, key) => key === index ? entry.usage : usage));
+}, true);
+byId("keymap-reset").addEventListener("click", () => {
+    keyCapture = null;
+    sendKeyMap(defaultUsages);
+});
 
 // Every preset the select offers: { value, name, slot }.
 function switchChoices() {
@@ -866,6 +1020,8 @@ async function disconnect(text, tone = "idle") {
     restRaws.length = 0;
     slots = null;
     keySlot = keyNames.map(() => 0);
+    keyMap = null;
+    keyCapture = null;
     userSwitches = [];
     presetStorage = null;
     profiles = null;
@@ -958,6 +1114,12 @@ function connectDevice(forcePicker = false, preferredDevice = null) {
                 byId("profile-name").value = profiles.names[profiles.active];
             } catch (error) {
                 // Firmware before 0.10.0 has one set of key settings.
+                if (error.message !== "ERR COMMAND") throw error;
+            }
+            try {
+                keyMap = parseKeyMap(await current.send("KEYMAP"));
+            } catch (error) {
+                // Firmware before 0.12.0 sends the fixed default layout.
                 if (error.message !== "ERR COMMAND") throw error;
             }
             for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
