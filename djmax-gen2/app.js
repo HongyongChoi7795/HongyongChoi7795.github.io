@@ -630,6 +630,12 @@ function switchProfile(target) {
         loaded.forEach((config, index) => { configs[index] = config; });
         showLed(led);
         drafts.clear();
+        // The new profile starts with only the primary key selected and the switch select showing its switch.
+        selectOnly(selected);
+        if (slots) {
+            const choice = switchChoices().find((entry) => sameSlot(entry.slot, slots[keySlot[selected]]));
+            if (choice) fillSwitchOptions(choice.value);
+        }
         byId("profile-name").value = profiles.names[profiles.active];
         indicator("save-status", "자동 저장 대기", "pending");
         message(`'${profiles.names[target]}' 프로필로 전환했습니다.`, "ok");
