@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
-  <script defer src="app.js?v=15"></script>
+  <script defer src="app.js?v=16"></script>
   <script defer src="firmware-update.js?v=7"></script>
   <script defer src="views.js?v=2"></script>
 </head>
@@ -163,6 +163,7 @@
         <div id="preset-save-row" class="preset-save" hidden>
           <label for="preset-name">새 프리셋 이름 <input id="preset-name" type="text" maxlength="40" autocomplete="off" spellcheck="false"></label>
           <button id="preset-save" type="button">프리셋으로 저장</button>
+          <p id="preset-hint" class="preset-hint"></p>
         </div>
       </fieldset>
       <section id="probe" class="probe" aria-labelledby="probe-heading" hidden>
@@ -218,7 +219,7 @@
         <button id="firmware-cancel" type="button" hidden>취소</button>
       </div>
       <div class="downloads">
-        <a href="firmware/DJMAX_GEN2_Teensy_v0.8.0_Companion.dmgfw" download>업데이트 패키지 0.8.0 (.dmgfw)</a>
+        <a href="firmware/DJMAX_GEN2_Teensy_v0.9.0_Companion.dmgfw" download>업데이트 패키지 0.9.0 (.dmgfw)</a>
         <a href="firmware/DJMAX_GEN2_v0.7.0.dmgfw" download>기존 0.7.0 패키지 다운로드</a>
       </div>
     </section>

@@ -87,8 +87,11 @@ const actuationMargin = 200;
 const curvePoints = 17;
 const fullFraction = 65536;
 const slotCount = 4;
-// Measured curves saved as presets stay in this browser: [{ name, travel, values }].
-const presetStoreKey = "djmax-gen2-switch-presets";
+// Firmware 0.9.0+ keeps saved presets on the device: { count, max, available } from PRESETS, else null.
+// 0.8.0 web pages kept them in this browser key; they move to the device on the next connection.
+const legacyPresetKey = "djmax-gen2-switch-presets";
+const presetNameBytes = 24;
+let presetStorage = null;
 // Firmware 0.8.0+: switch slots { travel, points } (points: depth at Hall fraction k/16, k = 1..15, as a share of
 // travel 0..255) and the slot of every key. slots is null for older firmware, which has one switch for all keys.
 let slots = null;
@@ -327,10 +330,17 @@ function updateControls() {
     byId("switch-controls").disabled = disabled || calibrating || !slots;
     const target = switchTarget();
     byId("apply-switch").disabled = !slots || !target ||
-        selectedKeys().every((index) => sameSlot(slots[keySlot[index]], slotOf(target)));
-    const savable = savableCurve();
+        selectedKeys().every((index) => sameSlot(slots[keySlot[index]], target));
+    const savable = savableSlot();
+    const nameBytes = new TextEncoder().encode(byId("preset-name").value.trim()).length;
     byId("preset-save-row").hidden = !savable;
-    byId("preset-save").disabled = !savable || !byId("preset-name").value.trim();
+    byId("preset-save").disabled = !savable || !nameBytes || nameBytes > presetNameBytes || !presetStorage?.available ||
+        presetStorage.count >= presetStorage.max;
+    byId("preset-hint").textContent = !presetStorage ? "프리셋을 장치에 저장하려면 펌웨어를 0.9.0 이상으로 업데이트하세요." :
+        !presetStorage.available ? "이 장치는 프리셋 저장 공간을 쓸 수 없습니다." :
+        presetStorage.count >= presetStorage.max ? `프리셋이 가득 찼습니다 (${presetStorage.max}개). 쓰지 않는 프리셋을 삭제하세요.` :
+        nameBytes > presetNameBytes ? "이름이 너무 깁니다. 한글은 8자, 영문은 24자까지입니다." :
+        `장치에 저장됩니다 · ${presetStorage.count}/${presetStorage.max}`;
     byId("enabled").disabled = ![...selection].some((index) => configs[index]?.span);
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
     byId("bottom-name").textContent = keyNames[selected];
@@ -401,7 +411,10 @@ const errorText = {
     "ERR RELEASE_KEYS": "모든 키를 놓고 보정이 끝난 뒤 다시 저장하세요.",
     "ERR CALIBRATING": "보정이 끝난 뒤 스위치 프리셋을 적용하세요.",
     "ERR ARG": "값이 허용 범위를 벗어났습니다.",
-    "ERR RANGE_OR_UNCALIBRATED": "허용 범위를 벗어났거나 보정하지 않은 키입니다."
+    "ERR RANGE_OR_UNCALIBRATED": "허용 범위를 벗어났거나 보정하지 않은 키입니다.",
+    "ERR FULL": "장치의 프리셋 저장 공간이 가득 찼습니다. 쓰지 않는 프리셋을 삭제하세요.",
+    "ERR SAVE": "장치에 저장하지 못했습니다. 다시 시도하세요.",
+    "ERR UNAVAILABLE": "이 장치는 프리셋 저장 공간을 쓸 수 없습니다."
 };
 
 function travelOf(index) {
@@ -441,8 +454,16 @@ function sameSlot(a, b) {
     return a.travel === b.travel && a.points.every((point, index) => point === b.points[index]);
 }
 
+function hexOf(bytes) {
+    return [...bytes].map((byte) => byte.toString(16).toUpperCase().padStart(2, "0")).join("");
+}
+
+function bytesOf(hex) {
+    return Uint8Array.from(hex.match(/../g) || [], (pair) => Number.parseInt(pair, 16));
+}
+
 function slotCommand(index, slot) {
-    return `SLOT ${index} ${slot.travel} ${slot.points.map((point) => point.toString(16).toUpperCase().padStart(2, "0")).join("")}`;
+    return `SLOT ${index} ${slot.travel} ${hexOf(slot.points)}`;
 }
 
 function parseSlot(reply, index) {
@@ -450,7 +471,7 @@ function parseSlot(reply, index) {
     const travel = Number(fields[2]);
     if (fields.length !== 4 || fields[0] !== "SLOT" || Number(fields[1]) !== index || !Number.isInteger(travel) ||
         !/^[0-9A-F]{30}$/.test(fields[3])) throw new Error("스위치 슬롯 응답을 읽지 못했습니다.");
-    return { travel, points: fields[3].match(/../g).map((hex) => Number.parseInt(hex, 16)) };
+    return { travel, points: [...bytesOf(fields[3])] };
 }
 
 function parseKeySlots(reply) {
@@ -461,48 +482,97 @@ function parseKeySlots(reply) {
     return values;
 }
 
-function validCurve(travel, values) {
-    return Number.isInteger(travel) && travel >= 1000 && travel <= 4500 && Array.isArray(values) && values.length === curvePoints &&
-        values[0] === 0 && values[curvePoints - 1] === travel &&
-        values.every((value, k) => Number.isInteger(value) && value <= travel && (!k || value >= values[k - 1]));
+function parsePresetCount(reply) {
+    const [kind, count, max, available] = reply.split(" ");
+    if (kind !== "PRESETS" || !Number.isInteger(Number(count)) || !Number.isInteger(Number(max))) throw new Error("프리셋 응답을 읽지 못했습니다.");
+    return { count: Number(count), max: Number(max), available: available === "1" };
 }
 
-function loadUserSwitches() {
-    try {
-        const list = JSON.parse(localStorage.getItem(presetStoreKey) || "[]");
-        return Array.isArray(list) ? list.filter((entry) => typeof entry?.name === "string" && validCurve(entry.travel, entry.values)) : [];
-    } catch {
-        return [];
+// Device presets: { name, slot }.
+let userSwitches = [];
+
+async function readPresets(current) {
+    presetStorage = parsePresetCount(await current.send("PRESETS"));
+    const list = [];
+    for (let index = 0; index < presetStorage.count; ++index) {
+        const fields = (await current.send(`PGET ${index}`)).split(" ");
+        if (fields.length !== 5 || fields[0] !== "PRESET" || Number(fields[1]) !== index || !/^[0-9A-F]{30}$/.test(fields[3]) ||
+            !/^(?:[0-9A-F]{2})+$/.test(fields[4])) throw new Error("프리셋을 읽지 못했습니다.");
+        list.push({ name: new TextDecoder().decode(bytesOf(fields[4])), slot: { travel: Number(fields[2]), points: [...bytesOf(fields[3])] } });
     }
+    userSwitches = list;
 }
-let userSwitches = loadUserSwitches();
 
-// Every preset the select offers: { value, name, curve: { travel, values } }.
+// Name bytes are cut at a character boundary to the firmware's 24 bytes.
+function presetNameData(name) {
+    const bytes = [];
+    for (const char of name) {
+        const encoded = new TextEncoder().encode(char);
+        if (bytes.length + encoded.length > presetNameBytes) break;
+        bytes.push(...encoded);
+    }
+    return Uint8Array.from(bytes);
+}
+
+async function addPreset(current, name, slot) {
+    const staged = await current.send(`PNEW ${slot.travel} ${hexOf(slot.points)}`);
+    if (staged !== "PSTAGED 0") throw new Error("프리셋 전송 응답을 확인하지 못했습니다.");
+    const bytes = presetNameData(name);
+    for (let start = 0; start < bytes.length; start += 12) {
+        const reply = await current.send(`PNAME ${hexOf(bytes.subarray(start, start + 12))}`);
+        if (reply !== `PSTAGED ${Math.min(start + 12, bytes.length)}`) throw new Error("프리셋 이름 전송 응답을 확인하지 못했습니다.");
+    }
+    presetStorage = parsePresetCount(await current.send("PADD"));
+}
+
+// Presets saved by the 0.8.0 page in this browser move to the device once; returns how many were added.
+async function moveBrowserPresets(current) {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(legacyPresetKey) || "[]"); }
+    catch { saved = []; }
+    if (!Array.isArray(saved) || !saved.length || !presetStorage?.available) return 0;
+    let moved = 0;
+    for (const entry of saved) {
+        const values = entry?.values;
+        if (typeof entry?.name !== "string" || !entry.name.trim() || !Array.isArray(values) || values.length !== curvePoints) continue;
+        const slot = slotOf({ travel: entry.travel, values });
+        if (userSwitches.some((preset) => preset.name === entry.name && sameSlot(preset.slot, slot))) continue;
+        if (presetStorage.count >= presetStorage.max) break;
+        await addPreset(current, entry.name, slot);
+        ++moved;
+    }
+    await readPresets(current);
+    localStorage.removeItem(legacyPresetKey);
+    return moved;
+}
+
+// Every preset the select offers: { value, name, slot }.
 function switchChoices() {
     return [
-        ...builtinSwitches.map((entry, index) => ({ value: `builtin:${index}`, name: entry.name, curve: { travel: entry.travel, values: modelValues(entry) } })),
-        ...userSwitches.map((entry, index) => ({ value: `user:${index}`, name: entry.name, curve: { travel: entry.travel, values: entry.values } }))
+        ...builtinSwitches.map((entry, index) => ({ value: `builtin:${index}`, name: entry.name, slot: slotOf({ travel: entry.travel, values: modelValues(entry) }) })),
+        ...userSwitches.map((entry, index) => ({ value: `user:${index}`, name: entry.name, slot: entry.slot }))
     ];
 }
 
 function switchName(slot) {
-    return switchChoices().find(({ curve }) => sameSlot(slotOf(curve), slot))?.name || `프리셋에 없는 곡선 · ${millimeters(slot.travel)}`;
+    return switchChoices().find((choice) => sameSlot(choice.slot, slot))?.name || `프리셋에 없는 곡선 · ${millimeters(slot.travel)}`;
 }
 
 function fillSwitchOptions(choice = byId("switch-preset").value) {
     const select = byId("switch-preset");
     select.replaceChildren(...switchChoices().map(({ value, name }) => new Option(name, value)), new Option("직접 입력", "custom"));
-    if ([...select.options].some((option) => option.value === choice)) select.value = choice;
+    select.value = [...select.options].some((option) => option.value === choice) ? choice : "builtin:0";
     checkSwitchFields();
 }
 
+// Slot form of the chosen preset or of the custom model; null while the custom fields are invalid.
 function switchTarget() {
     const choice = byId("switch-preset").value;
-    if (choice !== "custom") return switchChoices().find((entry) => entry.value === choice)?.curve || null;
+    if (choice !== "custom") return switchChoices().find((entry) => entry.value === choice)?.slot || null;
     const [travel, rest, bottom] = ["switch-travel", "switch-rest", "switch-bottom"].map(byId);
     if (![travel, rest, bottom].every((field) => field.validity.valid)) return null;
     const model = { travel: Math.round(travel.valueAsNumber * 1000), rest: rest.valueAsNumber, bottom: bottom.valueAsNumber, exponent: customExponent };
-    return { travel: model.travel, values: modelValues(model) };
+    return slotOf({ travel: model.travel, values: modelValues(model) });
 }
 
 function checkSwitchFields() {
@@ -514,11 +584,11 @@ function checkSwitchFields() {
 }
 
 // A finished measurement, or the primary key's curve when no preset matches it, can be saved as a preset.
-function savableCurve() {
-    if (probeFlow?.table && !probeFlow.running) return { travel: probeFlow.travel, values: probeFlow.table };
+function savableSlot() {
+    if (probeFlow?.table && !probeFlow.running) return slotOf({ travel: probeFlow.travel, values: probeFlow.table });
     if (!ready || !slots) return null;
     const slot = slots[keySlot[selected]];
-    return switchChoices().some(({ curve }) => sameSlot(slotOf(curve), slot)) ? null : curveOfSlot(slot);
+    return switchChoices().some((choice) => sameSlot(choice.slot, slot)) ? null : slot;
 }
 
 // Slider limits follow the shortest travel among the selected keys.
@@ -547,10 +617,9 @@ function renderSwitch() {
     byId("probe-name").textContent = keyNames[probeFlow?.running ? probeFlow.index : selected];
 }
 
-// Gives every key in `list` the curve: reuses a slot that already holds it, else rewrites a slot that only
-// keys in `list` use, else an unused one. The firmware refits actuation points to the new travel.
-async function assignSwitch(current, list, curve) {
-    const target = slotOf(curve);
+// Gives every key in `list` the slot curve `target`: reuses a slot that already holds it, else rewrites a slot
+// that only keys in `list` use, else an unused one. The firmware refits actuation points to the new travel.
+async function assignSwitch(current, list, target) {
     const kept = new Set(keySlot.filter((slot, index) => !list.includes(index)));
     let slot = slots.findIndex((entry) => sameSlot(entry, target));
     if (slot < 0) {
@@ -700,6 +769,9 @@ async function disconnect(text, tone = "idle") {
     restRaws.length = 0;
     slots = null;
     keySlot = keyNames.map(() => 0);
+    userSwitches = [];
+    presetStorage = null;
+    fillSwitchOptions();
     byId("probe-results").hidden = byId("probe-review").hidden = true;
     probeText(probeIdleText);
     telemetry = null;
@@ -774,12 +846,22 @@ function connectDevice(forcePicker = false, preferredDevice = null) {
                 // Firmware before 0.8.0 has one switch for every key; the switch view asks for an update.
                 if (error.message !== "ERR COMMAND") throw error;
             }
+            let moved = 0;
+            try {
+                await readPresets(current);
+                moved = await moveBrowserPresets(current);
+            } catch (error) {
+                // Firmware before 0.9.0 cannot store presets; only the built-in ones are offered.
+                if (error.message !== "ERR COMMAND") throw error;
+            }
+            fillSwitchOptions();
             for (let index = 0; index < keyNames.length; ++index) configs[index] = await readKey(current, index);
             showLed(await current.send("LEDGET"));
             ready = true;
             watchPico(current);
             indicator("connection-state", "USB HID 연결됨", "ok");
-            message(`펌웨어 ${firmwareVersion} · 키를 선택해 설정을 시작하세요.`);
+            message(`펌웨어 ${firmwareVersion} · 키를 선택해 설정을 시작하세요.` +
+                (moved ? ` 이 브라우저에 있던 스위치 프리셋 ${moved}개를 장치로 옮겼습니다.` : ""));
             document.dispatchEvent(new Event("firmware-connection"));
             renderKeyEditor();
         } catch (error) {
@@ -1477,30 +1559,46 @@ for (const id of ["probe-depths", "probe-repeats", "preset-name"]) byId(id).addE
 });
 byId("preset-name").addEventListener("input", updateControls);
 byId("preset-save").addEventListener("click", () => {
-    const curve = savableCurve();
+    const slot = savableSlot();
     const name = byId("preset-name").value.trim();
-    if (!curve || !name) return;
+    if (!slot || !name || !presetStorage?.available) return;
     const measured = Boolean(probeFlow?.table);
-    userSwitches.push({ name, travel: curve.travel, values: curve.values });
-    localStorage.setItem(presetStoreKey, JSON.stringify(userSwitches));
-    if (measured) {
-        probeFlow = null;
-        byId("probe-results").hidden = byId("probe-review").hidden = true;
-        probeText(`'${name}' 프리셋으로 저장했습니다.`, "ok");
-    }
-    byId("preset-name").value = "";
-    fillSwitchOptions(`user:${userSwitches.length - 1}`);
-    message(`'${name}' 프리셋을 이 브라우저에 저장했습니다. 키를 고르고 선택한 키에 적용을 누르세요.`, "ok");
-    renderKeyEditor();
+    void run(async () => {
+        const current = link;
+        try {
+            await addPreset(current, name, slot);
+            await readPresets(current);
+        } catch (error) {
+            if (link === current) await readPresets(current).catch(() => {});
+            throw error;
+        }
+        if (link !== current) return;
+        if (measured && probeFlow?.table) {
+            probeFlow = null;
+            byId("probe-results").hidden = byId("probe-review").hidden = true;
+            probeText(`'${name}' 프리셋으로 저장했습니다.`, "ok");
+        }
+        byId("preset-name").value = "";
+        fillSwitchOptions(`user:${userSwitches.length - 1}`);
+        message(`'${name}' 프리셋을 장치에 저장했습니다. 키를 고르고 선택한 키에 적용을 누르세요.`, "ok");
+        renderKeyEditor();
+    });
 });
 byId("preset-delete").addEventListener("click", () => {
     const choice = byId("switch-preset").value;
     if (!choice.startsWith("user:")) return;
-    const [removed] = userSwitches.splice(Number(choice.slice(5)), 1);
-    localStorage.setItem(presetStoreKey, JSON.stringify(userSwitches));
-    fillSwitchOptions("builtin:0");
-    message(`'${removed.name}' 프리셋을 삭제했습니다. 이미 적용한 키의 곡선은 그대로입니다.`);
-    renderKeyEditor();
+    const index = Number(choice.slice(5));
+    const name = userSwitches[index]?.name;
+    if (!name || !confirm(`'${name}' 프리셋을 장치에서 삭제할까요? 이미 적용한 키의 곡선은 그대로입니다.`)) return;
+    void run(async () => {
+        const current = link;
+        presetStorage = parsePresetCount(await current.send(`PDEL ${index}`));
+        await readPresets(current);
+        if (link !== current) return;
+        fillSwitchOptions("builtin:0");
+        message(`'${name}' 프리셋을 삭제했습니다.`);
+        renderKeyEditor();
+    });
 });
 for (const id of ["switch-preset", "switch-travel", "switch-rest", "switch-bottom"]) byId(id).addEventListener("input", () => {
     checkSwitchFields();
