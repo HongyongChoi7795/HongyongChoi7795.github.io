@@ -24,7 +24,7 @@ async function refreshDevices() {
         // The browser chooser remains available if enumeration fails.
     }
 }
-const keyNames = ["L Shift", "A", "S", "D", "C", ",", "L", ";", "'", "R Shift"];
+const keyNames = ["Track LS", "Track 1", "Track 2", "Track 3", "Track L", "Track R", "Track 4", "Track 5", "Track 6", "Track RS"];
 const keySlots = [1, 2, 3, 4, 4, 6, 6, 7, 8, 9];
 const defaultKey = { enabled: false, act: 1500, down: 200, up: 200, span: 0 };
 const distances = ["act", "down", "up"];

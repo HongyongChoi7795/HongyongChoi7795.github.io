@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="style.css?v=17">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
-  <script defer src="app.js?v=21"></script>
+  <script defer src="app.js?v=22"></script>
   <script defer src="firmware-update.js?v=7"></script>
   <script defer src="views.js?v=2"></script>
 </head>
@@ -75,7 +75,7 @@
         <div id="live" class="key-grid" role="group" aria-label="키 선택"></div>
       </div>
       <div class="selection-bar" data-for="keys switch">
-        <p id="selection-summary">L Shift 선택 · 다른 키를 누르면 함께 설정합니다.</p>
+        <p id="selection-summary">Track LS 선택 · 다른 키를 누르면 함께 설정합니다.</p>
         <div class="selection-actions">
           <button id="select-all" type="button">모두 선택</button>
           <button id="select-none" type="button" disabled>선택 해제</button>
@@ -83,7 +83,7 @@
       </div>
       <div class="travel">
         <div class="travel-heading">
-          <div><strong id="selected-name">L Shift</strong></div>
+          <div><strong id="selected-name">Track LS</strong></div>
           <output id="travel-value" for="selected-travel" aria-live="off">— mm</output>
         </div>
         <div class="travel-track">
@@ -163,7 +163,7 @@
         <p>키 하나만 다시 측정할 때 사용합니다. 왼쪽에서 키를 고르고 <b>이 키만 보정</b>을 누른 뒤, 안내에 따라 그 키를 끝까지 눌러 유지하세요.</p>
         <fieldset id="calibration-controls" class="calibration-buttons" disabled>
           <button id="rest" type="button"><span aria-hidden="true">1</span> 놓은 위치 측정</button>
-          <button id="bottom" type="button"><span aria-hidden="true">2</span> 이 키만 보정 · <b id="bottom-name">L Shift</b></button>
+          <button id="bottom" type="button"><span aria-hidden="true">2</span> 이 키만 보정 · <b id="bottom-name">Track LS</b></button>
         </fieldset>
       </details>
     </section>
@@ -192,7 +192,7 @@
       <section id="probe" class="probe" aria-labelledby="probe-heading" hidden>
         <h4 id="probe-heading">곡선 직접 측정</h4>
         <p>두께 게이지를 끼운 채 키를 끝까지 눌러 깊이마다 센서 값을 재고, 측정한 곡선을 새 스위치 프리셋으로 저장합니다. 깊이마다 여러 번 눌러 평균합니다.</p>
-        <p class="probe-key">측정할 키 · <b id="probe-name">L Shift</b></p>
+        <p class="probe-key">측정할 키 · <b id="probe-name">Track LS</b></p>
         <label class="probe-depths" for="probe-depths">게이지 깊이 (mm, 쉼표로 구분)
           <input id="probe-depths" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="0.5, 1.0, 1.5, 2.0, 2.5, 3.0">
         </label>
