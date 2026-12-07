@@ -364,6 +364,9 @@ function updateControls() {
     byId("keymap-controls").disabled = disabled || calibrating || !keyMap;
     byId("keymap-reset").disabled = !keyMap || keyMap.every((usage, index) => usage === defaultUsages[index]);
     byId("keymap-default").disabled = !keyMap || keyMap[selected] === defaultUsages[selected];
+    byId("keymap-none").disabled = !keyMap || keyMap[selected] === 0;
+    const keyboardOff = disabled || calibrating || !keyMap;
+    for (const { button } of keyboardKeys) button.disabled = keyboardOff;
     byId("enabled").disabled = ![...selection].some((index) => configs[index]?.span);
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
     byId("bottom-name").textContent = keyNames[selected];
@@ -723,20 +726,58 @@ function keycapUsage(index) {
     return usage ? keycapNames[usage] || usageLabel(usage) : "—";
 }
 
-// Every usage for the select: "없음", then the table by group.
-(() => {
-    const select = byId("keymap-select");
-    const groups = new Map();
-    select.append(new Option("없음", "0"));
-    for (const entry of usageTable) {
-        if (!groups.has(entry.group)) {
-            const group = document.createElement("optgroup");
-            group.label = entry.group;
-            groups.set(entry.group, group);
-            select.append(group);
+// On-screen keyboard (ANSI tenkeyless plus numpad) in key units: [usage, x, y, width, height, label]. Clicking a
+// key assigns it to the selected track. Usages without a key on it are listed below the keyboard.
+const keyboardLayout = (() => {
+    const keys = [];
+    const row = (y, x, ...entries) => {
+        for (const entry of entries) {
+            const [usage, width = 1, label] = Array.isArray(entry) ? entry : [entry];
+            if (usage !== null) keys.push([usage, x, y, width, 1, label]);
+            x += width;
         }
-        groups.get(entry.group).append(new Option(entry.label, String(entry.usage)));
+    };
+    const letters = (text) => [...text].map((letter) => 0x04 + letter.charCodeAt(0) - 65);
+    row(0, 0, 0x29, [null, 1], 0x3a, 0x3b, 0x3c, 0x3d, [null, .5], 0x3e, 0x3f, 0x40, 0x41, [null, .5], 0x42, 0x43, 0x44, 0x45,
+        [null, .5], 0x46, 0x47, 0x48);
+    row(1.25, 0, 0x35, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2d, 0x2e, [0x2a, 2, "Backspace"],
+        [null, .5], 0x49, 0x4a, 0x4b, [null, .5], [0x53, 1, "Num"], [0x54, 1, "/"], [0x55, 1, "*"], [0x56, 1, "-"]);
+    row(2.25, 0, [0x2b, 1.5], ...letters("QWERTYUIOP"), 0x2f, 0x30, [0x31, 1.5],
+        [null, .5], 0x4c, 0x4d, 0x4e, [null, .5], [0x5f, 1, "7"], [0x60, 1, "8"], [0x61, 1, "9"]);
+    row(3.25, 0, [0x39, 1.75, "Caps"], ...letters("ASDFGHJKL"), 0x33, 0x34, [0x28, 2.25],
+        [null, 4], [0x5c, 1, "4"], [0x5d, 1, "5"], [0x5e, 1, "6"]);
+    row(4.25, 0, [0xe1, 2.25, "Shift"], ...letters("ZXCVBNM"), 0x36, 0x37, 0x38, [0xe5, 2.75, "Shift"],
+        [null, 1.5], 0x52, [null, 1.5], [0x59, 1, "1"], [0x5a, 1, "2"], [0x5b, 1, "3"]);
+    row(5.25, 0, [0xe0, 1.25, "Ctrl"], [0xe3, 1.25, "Win"], [0xe2, 1.25, "Alt"], [0x2c, 6.25, "Space"], [0xe6, 1.25, "Alt"],
+        [0xe7, 1.25, "Win"], [0x65, 1.25, "Menu"], [0xe4, 1.25, "Ctrl"], [null, .5], 0x50, 0x51, 0x4f, [null, .5], [0x62, 2, "0"], [0x63, 1, "."]);
+    keys.push([0x57, 22, 2.25, 1, 2, "+"], [0x58, 22, 4.25, 1, 2, "Enter"]);
+    return keys;
+})();
+const keyboardKeys = [];
+(() => {
+    const board = byId("keymap-keyboard");
+    const place = (parent, usage, label) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "board-key";
+        button.dataset.usage = String(usage);
+        button.textContent = label ?? (keycapNames[usage] || usageLabel(usage));
+        button.title = usageLabel(usage);
+        button.setAttribute("aria-label", usageLabel(usage));
+        const used = document.createElement("small");
+        button.append(used);
+        button.addEventListener("click", () => setUsage(selected, usage));
+        parent.append(button);
+        keyboardKeys.push({ button, used, usage });
+        return button;
+    };
+    for (const [usage, x, y, width, height, label] of keyboardLayout) {
+        const button = place(board, usage, label);
+        button.style.gridColumn = `${x * 4 + 1} / span ${width * 4}`;
+        button.style.gridRow = `${y * 4 + 1} / span ${height * 4}`;
     }
+    const onBoard = new Set(keyboardLayout.map(([usage]) => usage));
+    for (const entry of usageTable) if (!onBoard.has(entry.usage)) place(byId("keymap-extra"), entry.usage, entry.label);
 })();
 
 function setUsage(index, usage) {
@@ -757,16 +798,20 @@ function renderKeyMap() {
         profiles ? `'${profiles.names[profiles.active]}' 프로필의 키 할당입니다.` : "장치의 키 할당입니다.";
     const usage = keyMap ? keyMap[selected] : defaultUsages[selected];
     byId("keymap-key").textContent = keyNames[selected];
+    byId("keyboard-target").textContent = keyNames[selected];
     byId("keymap-value").textContent = usageLabel(usage);
-    const select = byId("keymap-select");
-    if (![...select.options].some((option) => option.value === String(usage))) select.append(new Option(usageLabel(usage), String(usage)));
-    select.value = String(usage);
     const capture = byId("keymap-capture");
     const waiting = keyCapture?.index === selected;
     capture.setAttribute("aria-pressed", String(waiting));
     capture.textContent = waiting ? "지정할 키를 누르세요 · Esc 취소" : "키를 눌러서 지정";
     byId("keymap-current").dataset.waiting = String(waiting);
     keys.forEach(({ button }, index) => { button.dataset.capturing = String(keyCapture?.index === index); });
+    // The selected track's key is highlighted; keys other tracks send carry their track labels.
+    const map = keyMap || defaultUsages;
+    for (const { button, used, usage: key } of keyboardKeys) {
+        button.setAttribute("aria-pressed", String(key === usage));
+        used.textContent = map.flatMap((value, index) => value === key && index !== selected ? [keyLabels[index]] : []).join(" ");
+    }
 }
 
 function sendKeyMap(next) {
@@ -809,7 +854,7 @@ byId("keymap-capture").addEventListener("click", () => {
     toggleCapture(selected);
     renderKeyEditor();
 });
-byId("keymap-select").addEventListener("change", (event) => setUsage(selected, Number(event.target.value)));
+byId("keymap-none").addEventListener("click", () => setUsage(selected, 0));
 byId("keymap-default").addEventListener("click", () => setUsage(selected, defaultUsages[selected]));
 byId("keymap-reset").addEventListener("click", () => {
     keyCapture = null;

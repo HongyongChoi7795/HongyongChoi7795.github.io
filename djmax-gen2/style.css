@@ -162,8 +162,23 @@ output { color: var(--accent); font: 700 .88rem ui-monospace, monospace; white-s
 .keymap-current strong { font-size: 1.6rem; letter-spacing: -.02em; }
 .keymap-current[data-waiting="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 #keymap-capture[aria-pressed="true"] { filter: brightness(1.15); }
-.keymap-pick { display: grid; gap: .4rem; margin-top: 1rem; font-size: .86rem; }
-.keymap-pick select { width: 100%; }
+.keymap-none { width: 100%; margin-top: .6rem; }
+/* On-screen keyboard: 23 key units wide in quarter-unit grid cells; scrolls sideways on narrow screens. */
+.keyboard-panel { grid-column: 1 / -1; }
+.keyboard-heading { font-size: .9rem; font-weight: 600; color: var(--muted); margin-bottom: .8rem; }
+.keyboard-heading span { color: var(--fg); }
+.keyboard-scroll { overflow-x: auto; padding-bottom: .2rem; }
+.keyboard { display: grid; grid-template-columns: repeat(92, minmax(0, 1fr)); grid-template-rows: repeat(25, .62rem); min-width: 46rem; }
+.board-key, .keyboard-extra button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .05rem; min-width: 0; margin: .12rem;
+  padding: .1rem .2rem; border-radius: .5rem; background: var(--control); box-shadow: inset 0 -2px 0 rgb(0 0 0 / .25);
+  font-size: .74rem; font-weight: 500; line-height: 1.1; white-space: nowrap; overflow: hidden;
+}
+.board-key small, .keyboard-extra small { color: var(--accent); font-size: .62rem; font-weight: 600; }
+.board-key small:empty, .keyboard-extra small:empty { display: none; }
+.board-key[aria-pressed="true"], .keyboard-extra button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 35%, var(--control)); box-shadow: inset 0 0 0 2px var(--accent); color: var(--fg); font-weight: 700; }
+.keyboard-extra { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .8rem; }
+.keyboard-extra button { margin: 0; min-height: 2.2rem; min-width: 3rem; }
 
 /* Curve measurement */
 .probe { display: grid; gap: .7rem; margin-top: 1.3rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font-size: .86rem; }

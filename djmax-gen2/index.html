@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
-  <script defer src="app.js?v=23"></script>
+  <script defer src="app.js?v=24"></script>
   <script defer src="firmware-update.js?v=7"></script>
   <script defer src="views.js?v=2"></script>
 </head>
@@ -40,9 +40,9 @@
 
   <div class="view-title">
     <h2 data-for="keys">래피드 트리거</h2>
-    <h2 data-for="calibration">센서 보정</h2>
-    <h2 data-for="switch">스위치</h2>
     <h2 data-for="keymap">키 할당</h2>
+    <h2 data-for="switch">스위치</h2>
+    <h2 data-for="calibration">센서 보정</h2>
     <h2 data-for="led">LED</h2>
     <h2 data-for="firmware">업데이트</h2>
   </div>
@@ -225,13 +225,21 @@
           <strong id="keymap-value">왼쪽 Shift</strong>
         </div>
         <button id="keymap-capture" type="button" class="primary panel-action">키를 눌러서 지정</button>
-        <label class="keymap-pick" for="keymap-select">목록에서 고르기 <select id="keymap-select"></select></label>
+        <button id="keymap-none" type="button" class="keymap-none">아무 키도 보내지 않기</button>
         <div class="full-actions">
           <button id="keymap-default" type="button">이 키 기본값</button>
           <button id="keymap-reset" type="button">전체 기본 배치</button>
         </div>
-        <p class="switch-note">왼쪽에서 키를 누르면 바로 지정 대기 상태가 됩니다. 이어서 키보드에서 원하는 키를 누르면 지금 프로필에 저장됩니다. Esc를 누르면 취소되고, Esc 자체는 목록에서 고를 수 있습니다. 저장하는 동안 컨트롤러의 키는 모두 놓아 주세요.</p>
+        <p class="switch-note">위에서 트랙을 누르면 바로 지정 대기 상태가 됩니다. 아래 키보드에서 고르거나 실제 키보드에서 원하는 키를 누르면 지금 프로필에 저장됩니다. Esc를 누르면 대기가 취소됩니다. 저장하는 동안 컨트롤러의 키는 모두 놓아 주세요.</p>
       </fieldset>
+    </section>
+
+    <section class="panel keyboard-panel" data-for="keymap" aria-labelledby="keyboard-heading">
+      <h3 id="keyboard-heading" class="keyboard-heading">키보드에서 고르기 · <span id="keyboard-target">Track LS</span></h3>
+      <div class="keyboard-scroll">
+        <div id="keymap-keyboard" class="keyboard" role="group" aria-labelledby="keyboard-heading"></div>
+      </div>
+      <div id="keymap-extra" class="keyboard-extra" role="group" aria-label="그 밖의 키"></div>
     </section>
 
     <div class="single" data-for="led">
@@ -272,17 +280,17 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h2M11 10h2M15 10h2M8 14h8"/></svg>
     <span>래피드 트리거</span>
   </button>
-  <button type="button" data-view="calibration">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-    <span>센서 보정</span>
+  <button type="button" data-view="keymap">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="8" rx="2"/><rect x="13" y="12" width="8" height="8" rx="2"/><path d="M11 8h4a2 2 0 0 1 2 2v2M13 16H9a2 2 0 0 1-2-2v-2"/></svg>
+    <span>키 할당</span>
   </button>
   <button type="button" data-view="switch">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9z"/><path d="M12 2v3M12 19v3"/></svg>
     <span>스위치</span>
   </button>
-  <button type="button" data-view="keymap">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="8" rx="2"/><rect x="13" y="12" width="8" height="8" rx="2"/><path d="M11 8h4a2 2 0 0 1 2 2v2M13 16H9a2 2 0 0 1-2-2v-2"/></svg>
-    <span>키 할당</span>
+  <button type="button" data-view="calibration">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    <span>센서 보정</span>
   </button>
   <button type="button" data-view="led" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>
