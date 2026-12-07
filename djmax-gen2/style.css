@@ -161,8 +161,8 @@ output { color: var(--accent); font: 700 .88rem ui-monospace, monospace; white-s
 .probe-depths { display: grid; gap: .4rem; }
 .probe-repeats { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
 .preset-save { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .6rem; margin-top: 1rem; }
-/* Profile rail: always visible, a click switches the profile. Left column on wide screens, a strip above the page otherwise. */
-.profile-rail { max-width: 64rem; margin: .8rem auto 0; padding: 0 clamp(1rem, 4vw, 2rem); }
+/* Profile rail: always visible, a click switches the profile. Sits under the view title: a strip above the panels, a sticky left column on wide screens. */
+.profile-rail { margin-bottom: 1.25rem; }
 .profile-rail h2 { font-size: .78rem; font-weight: 600; color: var(--muted); letter-spacing: .02em; margin-bottom: .45rem; }
 .profile-rail #profile-status { font-size: .8rem; margin-bottom: .45rem; }
 .profile-list { display: flex; gap: .4rem; overflow-x: auto; }
@@ -176,9 +176,10 @@ output { color: var(--accent); font: 700 .88rem ui-monospace, monospace; white-s
 .profile-manage .preset-save { margin-top: .7rem; }
 .profile-manage select { min-width: 0; }
 @media (min-width: 76rem) {
-  body { padding-left: 14rem; }
-  .topbar { margin-left: -14rem; padding-left: 14rem; }
-  .profile-rail { position: fixed; top: 4.5rem; left: 1rem; width: 12.5rem; max-height: calc(100vh - 6rem); overflow-y: auto; margin: 0; padding: 1rem; border-radius: 1.25rem; background: var(--surface); z-index: 5; }
+  .shell, .topbar-inner { max-width: 78rem; }
+  .shell { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); column-gap: 1.25rem; align-items: start; }
+  .shell > .status-bar, .shell > .view-title { grid-column: 1 / -1; }
+  .profile-rail { position: sticky; top: 5rem; max-height: calc(100vh - 6rem); overflow-y: auto; margin: 0; padding: 1rem; border-radius: 1.25rem; background: var(--surface); }
   .profile-list { flex-direction: column; overflow-x: visible; }
   .profile-list button { flex: none; width: 100%; }
   .profile-manage .preset-save { grid-template-columns: minmax(0, 1fr); }

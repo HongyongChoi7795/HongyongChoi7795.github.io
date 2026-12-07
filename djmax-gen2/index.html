@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
   <script defer src="app.js?v=18"></script>
@@ -27,27 +27,6 @@
   </div>
 </header>
 
-<aside class="profile-rail" aria-labelledby="profile-rail-heading">
-  <h2 id="profile-rail-heading">프로필</h2>
-  <p id="profile-status" role="status">장치를 연결하면 프로필을 읽습니다.</p>
-  <fieldset id="profile-controls" disabled>
-    <div id="profile-list" class="profile-list" role="group" aria-label="프로필 전환"></div>
-    <details class="profile-manage">
-      <summary>프로필 관리</summary>
-      <div class="preset-save">
-        <label for="profile-name">지금 프로필 이름 <input id="profile-name" type="text" autocomplete="off" spellcheck="false"></label>
-        <button id="profile-rename" type="button">변경</button>
-        <p id="profile-hint" class="preset-hint"></p>
-      </div>
-      <div class="preset-save">
-        <label for="profile-copy-target">지금 설정을 복사할 프로필 <select id="profile-copy-target"></select></label>
-        <button id="profile-copy" type="button">복사</button>
-      </div>
-      <p class="switch-note">프로필에는 키마다의 래피드 트리거·작동점·데드존과 LED 설정이 들어갑니다. 센서 보정과 스위치는 모든 프로필이 함께 씁니다. 바꾼 설정은 다른 프로필로 전환할 때 지금 프로필에 저장됩니다.</p>
-    </details>
-  </fieldset>
-</aside>
-
 <main class="shell">
   <div class="status-bar">
     <p id="status" role="status">USB 컨트롤러를 연결한 뒤 HID 장치 연결을 누르세요.</p>
@@ -66,6 +45,27 @@
     <h2 data-for="led">LED</h2>
     <h2 data-for="firmware">업데이트</h2>
   </div>
+
+  <aside class="profile-rail" aria-labelledby="profile-rail-heading">
+    <h2 id="profile-rail-heading">프로필</h2>
+    <p id="profile-status" role="status">장치를 연결하면 프로필을 읽습니다.</p>
+    <fieldset id="profile-controls" disabled>
+      <div id="profile-list" class="profile-list" role="group" aria-label="프로필 전환"></div>
+      <details class="profile-manage">
+        <summary>프로필 관리</summary>
+        <div class="preset-save">
+          <label for="profile-name">지금 프로필 이름 <input id="profile-name" type="text" autocomplete="off" spellcheck="false"></label>
+          <button id="profile-rename" type="button">변경</button>
+          <p id="profile-hint" class="preset-hint"></p>
+        </div>
+        <div class="preset-save">
+          <label for="profile-copy-target">지금 설정을 복사할 프로필 <select id="profile-copy-target"></select></label>
+          <button id="profile-copy" type="button">복사</button>
+        </div>
+        <p class="switch-note">프로필에는 키마다의 래피드 트리거·작동점·데드존과 LED 설정이 들어갑니다. 센서 보정과 스위치는 모든 프로필이 함께 씁니다. 바꾼 설정은 다른 프로필로 전환할 때 지금 프로필에 저장됩니다.</p>
+      </details>
+    </fieldset>
+  </aside>
 
   <div class="view-grid">
     <section class="panel board-panel" data-for="keys calibration switch" aria-label="키 선택">
