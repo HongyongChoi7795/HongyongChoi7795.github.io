@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디맥콘테스트중 · USB 설정</title>
   <script src="../theme.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
   <link rel="stylesheet" href="../theme.css?v=3">
   <script defer src="hid.js?v=2"></script>
-  <script defer src="app.js?v=22"></script>
+  <script defer src="app.js?v=23"></script>
   <script defer src="firmware-update.js?v=7"></script>
   <script defer src="views.js?v=2"></script>
 </head>
@@ -69,7 +69,7 @@
   </aside>
 
   <div class="view-grid">
-    <section class="panel board-panel" data-for="keys calibration switch" aria-label="키 선택">
+    <section class="panel board-panel" data-for="keys calibration switch keymap" aria-label="키 선택">
       <div class="deck">
         <div class="hand-labels" aria-hidden="true"><span>왼손</span><span>오른손</span></div>
         <div id="live" class="key-grid" role="group" aria-label="키 선택"></div>
@@ -81,7 +81,7 @@
           <button id="select-none" type="button" disabled>선택 해제</button>
         </div>
       </div>
-      <div class="travel">
+      <div class="travel" data-for="keys calibration switch">
         <div class="travel-heading">
           <div><strong id="selected-name">Track LS</strong></div>
           <output id="travel-value" for="selected-travel" aria-live="off">— mm</output>
@@ -216,15 +216,21 @@
       </section>
     </form>
 
-    <section class="panel single" data-for="keymap" aria-labelledby="keymap-heading">
+    <section class="panel" data-for="keymap" aria-labelledby="keymap-heading">
       <h3 id="keymap-heading" class="visually-hidden">키 할당</h3>
       <p id="keymap-status" role="status">장치를 연결하면 키마다 보내는 키를 읽습니다.</p>
       <fieldset id="keymap-controls" disabled>
-        <div id="keymap-list" class="keymap-list"></div>
-        <div class="full-actions">
-          <button id="keymap-reset" type="button">기본 배치로 되돌리기</button>
+        <div id="keymap-current" class="keymap-current">
+          <span id="keymap-key">Track LS</span>
+          <strong id="keymap-value">왼쪽 Shift</strong>
         </div>
-        <p class="switch-note">바꾸면 바로 지금 프로필에 저장됩니다. <b>눌러서 지정</b>을 누른 뒤 원하는 키를 누르세요. Esc를 누르면 취소되고, Esc 자체는 목록에서 고를 수 있습니다. 저장하는 동안 컨트롤러의 키는 모두 놓아 주세요.</p>
+        <button id="keymap-capture" type="button" class="primary panel-action">키를 눌러서 지정</button>
+        <label class="keymap-pick" for="keymap-select">목록에서 고르기 <select id="keymap-select"></select></label>
+        <div class="full-actions">
+          <button id="keymap-default" type="button">이 키 기본값</button>
+          <button id="keymap-reset" type="button">전체 기본 배치</button>
+        </div>
+        <p class="switch-note">왼쪽에서 키를 누르면 바로 지정 대기 상태가 됩니다. 이어서 키보드에서 원하는 키를 누르면 지금 프로필에 저장됩니다. Esc를 누르면 취소되고, Esc 자체는 목록에서 고를 수 있습니다. 저장하는 동안 컨트롤러의 키는 모두 놓아 주세요.</p>
       </fieldset>
     </section>
 

@@ -25,6 +25,8 @@ async function refreshDevices() {
     }
 }
 const keyNames = ["Track LS", "Track 1", "Track 2", "Track 3", "Track L", "Track R", "Track 4", "Track 5", "Track 6", "Track RS"];
+// Keycaps show the track alone; keyNames stays in text and for screen readers.
+const keyLabels = keyNames.map((name) => name.replace("Track ", ""));
 const keySlots = [1, 2, 3, 4, 4, 6, 6, 7, 8, 9];
 const defaultKey = { enabled: false, act: 1500, down: 200, up: 200, span: 0 };
 const distances = ["act", "down", "up"];
@@ -111,7 +113,7 @@ const keys = keyNames.map((name, index) => {
     button.style.gridRow = index === 4 || index === 5 ? 2 : 1;
     button.setAttribute("aria-label", name);
     const label = document.createElement("span");
-    label.textContent = name;
+    label.textContent = keyLabels[index];
     const detail = document.createElement("small");
     const meter = document.createElement("progress");
     meter.max = 3500;
@@ -119,7 +121,11 @@ const keys = keyNames.map((name, index) => {
     meter.setAttribute("aria-hidden", "true");
     button.append(label, detail, meter);
     button.addEventListener("click", () => {
-        if (document.body.dataset.view === "calibration") selectOnly(index);
+        const view = document.body.dataset.view;
+        if (view === "keymap") {
+            selectOnly(index);
+            toggleCapture(index);
+        } else if (view === "calibration") selectOnly(index);
         else if (!selection.has(index)) {
             selection.add(index);
             selected = index;
@@ -295,12 +301,13 @@ function renderKeyEditor() {
         multiple ? `${list.length}개 선택 · ${names(list)}` : `${keyNames[selected]} 선택 · 다른 키를 누르면 함께 설정합니다.`;
     byId("select-all").disabled = list.length === keyNames.length;
     byId("select-none").disabled = !multiple;
-    // The calibration view works on one key: only the primary key shows as selected there.
-    const single = document.body.dataset.view === "calibration";
+    // The calibration and keymap views work on one key: only the primary key shows as selected there.
+    const view = document.body.dataset.view;
+    const single = view === "calibration" || view === "keymap";
     keys.forEach(({ button, detail }, index) => {
         button.setAttribute("aria-pressed", String(single ? index === selected : selection.has(index)));
         button.dataset.draft = String(drafts.has(index));
-        detail.textContent = configs[index]?.enabled ? "RT" : "";
+        detail.textContent = view === "keymap" ? keycapUsage(index) : configs[index]?.enabled ? "RT" : "";
     });
     renderLimits();
     renderSwitch();
@@ -356,6 +363,7 @@ function updateControls() {
     byId("profile-hint").textContent = profileNameBytes > presetNameBytes ? "이름이 너무 깁니다. 한글은 8자, 영문은 24자까지입니다." : "";
     byId("keymap-controls").disabled = disabled || calibrating || !keyMap;
     byId("keymap-reset").disabled = !keyMap || keyMap.every((usage, index) => usage === defaultUsages[index]);
+    byId("keymap-default").disabled = !keyMap || keyMap[selected] === defaultUsages[selected];
     byId("enabled").disabled = ![...selection].some((index) => configs[index]?.span);
     byId("bottom").disabled = !(telemetry?.valid & (1 << selected));
     byId("bottom-name").textContent = keyNames[selected];
@@ -705,14 +713,19 @@ function usageLabel(usage) {
     return usageTable.find((entry) => entry.usage === usage)?.label || `키 코드 0x${usage.toString(16).padStart(2, "0").toUpperCase()}`;
 }
 
-// One row per key: the physical key, a select of every usage, and a button that takes the next key pressed.
-const keyMapRows = keyNames.map((name, index) => {
-    const row = document.createElement("div");
-    row.className = "keymap-row";
-    const label = document.createElement("span");
-    label.textContent = name;
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", `${name} 자리에서 보낼 키`);
+// Short form of a usage for the keycaps.
+const keycapNames = {
+    0x2a: "BkSp", 0x39: "Caps", 0x46: "PrtSc", 0x47: "ScrLk", 0x4b: "PgUp", 0x4e: "PgDn", 0x53: "NumLk", 0x64: "\\", 0x65: "Menu",
+    0xe0: "L Ctrl", 0xe1: "L Shift", 0xe2: "L Alt", 0xe3: "L Win", 0xe4: "R Ctrl", 0xe5: "R Shift", 0xe6: "R Alt", 0xe7: "R Win"
+};
+function keycapUsage(index) {
+    const usage = keyMap ? keyMap[index] : defaultUsages[index];
+    return usage ? keycapNames[usage] || usageLabel(usage) : "—";
+}
+
+// Every usage for the select: "없음", then the table by group.
+(() => {
+    const select = byId("keymap-select");
     const groups = new Map();
     select.append(new Option("없음", "0"));
     for (const entry of usageTable) {
@@ -724,36 +737,36 @@ const keyMapRows = keyNames.map((name, index) => {
         }
         groups.get(entry.group).append(new Option(entry.label, String(entry.usage)));
     }
-    select.addEventListener("change", () => {
-        keyCapture = null;
-        sendKeyMap(keyMap.map((usage, key) => key === index ? Number(select.value) : usage));
-    });
-    const capture = document.createElement("button");
-    capture.type = "button";
-    capture.addEventListener("click", () => {
-        keyCapture = keyCapture?.index === index ? null : { index, code: null };
-        renderKeyMap();
-    });
-    row.append(label, select, capture);
-    byId("keymap-list").append(row);
-    return { select, capture };
-});
+})();
+
+function setUsage(index, usage) {
+    keyCapture = null;
+    sendKeyMap(keyMap.map((value, key) => key === index ? usage : value));
+}
+
+// Clicking a keycap in the keymap view selects it and waits for the key to assign; clicking it again cancels.
+function toggleCapture(index) {
+    keyCapture = ready && keyMap && !busy && keyCapture?.index !== index ? { index, code: null } : null;
+}
 
 function renderKeyMap() {
-    if (!ready || !keyMap) keyCapture = null;
+    if (!ready || !keyMap || document.body.dataset.view !== "keymap") keyCapture = null;
     const status = byId("keymap-status");
     status.textContent = !ready ? "장치를 연결하면 키마다 보내는 키를 읽습니다." :
         !keyMap ? "키 할당을 바꾸려면 업데이트에서 펌웨어를 0.12.0 이상으로 업데이트하세요." :
-        keyCapture ? `${keyNames[keyCapture.index]} 자리에 지정할 키를 누르세요. Esc를 누르면 취소합니다.` :
         profiles ? `'${profiles.names[profiles.active]}' 프로필의 키 할당입니다.` : "장치의 키 할당입니다.";
-    keyMapRows.forEach(({ select, capture }, index) => {
-        const usage = keyMap ? keyMap[index] : defaultUsages[index];
-        if (![...select.options].some((option) => option.value === String(usage))) select.append(new Option(usageLabel(usage), String(usage)));
-        select.value = String(usage);
-        const waiting = keyCapture?.index === index;
-        capture.setAttribute("aria-pressed", String(waiting));
-        capture.textContent = waiting ? "키를 누르세요…" : "눌러서 지정";
-    });
+    const usage = keyMap ? keyMap[selected] : defaultUsages[selected];
+    byId("keymap-key").textContent = keyNames[selected];
+    byId("keymap-value").textContent = usageLabel(usage);
+    const select = byId("keymap-select");
+    if (![...select.options].some((option) => option.value === String(usage))) select.append(new Option(usageLabel(usage), String(usage)));
+    select.value = String(usage);
+    const capture = byId("keymap-capture");
+    const waiting = keyCapture?.index === selected;
+    capture.setAttribute("aria-pressed", String(waiting));
+    capture.textContent = waiting ? "지정할 키를 누르세요 · Esc 취소" : "키를 눌러서 지정";
+    byId("keymap-current").dataset.waiting = String(waiting);
+    keys.forEach(({ button }, index) => { button.dataset.capturing = String(keyCapture?.index === index); });
 }
 
 function sendKeyMap(next) {
@@ -763,17 +776,17 @@ function sendKeyMap(next) {
         if (link !== current) return;
         keyMap = reply;
         message("키 할당을 저장했습니다.", "ok");
-    }).finally(renderKeyMap);
+    }).finally(renderKeyEditor);
 }
 
-// While a row waits, the next key typed is taken on release (so the controller's own keys are up when it saves).
+// While a key waits, the next key typed is taken on release (so the controller's own keys are up when it saves).
 window.addEventListener("keydown", (event) => {
     if (!keyCapture) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.code === "Escape") {
         keyCapture = null;
-        renderKeyMap();
+        renderKeyEditor();
         return;
     }
     keyCapture.code = event.code;
@@ -783,15 +796,21 @@ window.addEventListener("keyup", (event) => {
     event.preventDefault();
     event.stopPropagation();
     const { index } = keyCapture;
-    keyCapture = null;
     const entry = usageTable.find((candidate) => candidate.code === event.code);
     if (!entry) {
+        keyCapture = null;
         message("이 키는 장치에서 보낼 수 없습니다. 목록에서 고르세요.", "error");
-        renderKeyMap();
+        renderKeyEditor();
         return;
     }
-    sendKeyMap(keyMap.map((usage, key) => key === index ? entry.usage : usage));
+    setUsage(index, entry.usage);
 }, true);
+byId("keymap-capture").addEventListener("click", () => {
+    toggleCapture(selected);
+    renderKeyEditor();
+});
+byId("keymap-select").addEventListener("change", (event) => setUsage(selected, Number(event.target.value)));
+byId("keymap-default").addEventListener("click", () => setUsage(selected, defaultUsages[selected]));
 byId("keymap-reset").addEventListener("click", () => {
     keyCapture = null;
     sendKeyMap(defaultUsages);
