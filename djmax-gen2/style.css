@@ -266,3 +266,14 @@ output { color: var(--accent); font: 700 .88rem ui-monospace, monospace; white-s
   .save-controls { justify-content: space-between; width: 100%; }
   .dock button { min-width: 0; padding-inline: .65rem; }
 }
+
+/* Pico 2 LED example page */
+.panel-title { font-size: 1rem; font-weight: 600; margin-bottom: .2rem; }
+.pico-led-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.pico-led-list { display: grid; gap: 1rem; margin-top: 1rem; }
+.pico-led-row { display: grid; gap: .6rem; padding: 1rem; border-radius: .9rem; background: color-mix(in srgb, var(--control) 55%, transparent); }
+.pico-led-head { display: flex; align-items: center; gap: .7rem; }
+.pico-led-swatch { width: 1.4rem; height: 1.4rem; border-radius: 50%; box-shadow: 0 0 0 2px var(--line); }
+.pico-led-color { margin-left: auto; display: inline-flex; align-items: center; gap: .5rem; font-size: .86rem; }
+.pico-led-color input { width: 3.2rem; height: 2rem; padding: 0; border: 0; background: none; cursor: pointer; }
+.pico-led-steps { margin: .8rem 0 0; padding-left: 1.2rem; display: grid; gap: .5rem; font-size: .88rem; line-height: 1.5; }

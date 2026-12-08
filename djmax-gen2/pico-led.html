@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pico 2 LED 예제</title>
+  <script src="../theme.js?v=1"></script>
+  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="../theme.css?v=3">
+  <script defer src="pico-led.js?v=1"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="back" href="./" aria-label="USB 설정으로">‹</a>
+    <h1>Pico 2 LED 예제</h1>
+    <div class="connection">
+      <span id="connection-state" class="state" data-tone="idle">연결 안 됨</span>
+      <button id="connect" type="button" class="primary">Pico 연결</button>
+      <button id="theme-toggle" type="button"></button>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+  <div class="status-bar">
+    <p id="status" role="status">예제 펌웨어를 넣은 Pico 2를 USB로 연결한 뒤 Pico 연결을 누르세요.</p>
+  </div>
+
+  <div class="view-title"><h2>LED 예제</h2></div>
+
+  <div class="view-grid">
+    <section class="panel" aria-labelledby="setup-heading">
+      <h3 id="setup-heading" class="panel-title">출력 설정</h3>
+      <fieldset id="setup" class="pico-led-fields" disabled>
+        <div class="selects">
+          <label for="format">종류 <select id="format"><option value="0">RGB (WS2812B)</option><option value="1">RGBW (SK6812)</option></select></label>
+          <label for="count">LED 개수 <select id="count"><option>1</option><option selected>2</option></select></label>
+        </div>
+        <div class="slider">
+          <div><label for="brightness">밝기</label><span class="number-field"><input id="brightness-exact" type="number" aria-label="밝기 값 (0~255)" min="0" max="255" value="64" required><output id="brightness-value" for="brightness">25%</output></span></div>
+          <input id="brightness" type="range" min="0" max="255" value="64">
+        </div>
+      </fieldset>
+      <p class="switch-note">바꾸면 바로 LED에 반영됩니다. 설정은 Pico 메모리에만 있어서 전원을 다시 넣으면 기본값(RGB, 2개, 밝기 64)으로 돌아갑니다.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="colors-heading">
+      <h3 id="colors-heading" class="panel-title">색</h3>
+      <fieldset id="colors" class="pico-led-fields" disabled>
+        <div id="led-list" class="pico-led-list"></div>
+      </fieldset>
+    </section>
+
+    <section class="panel single" aria-labelledby="wiring-heading">
+      <h3 id="wiring-heading" class="panel-title">준비</h3>
+      <ol class="pico-led-steps">
+        <li>Pico 2의 BOOTSEL을 누른 채 USB를 연결하고, <a href="firmware/pico_led_example.uf2" download>예제 펌웨어(UF2)</a>를 나타난 드라이브에 복사합니다.</li>
+        <li>GP0을 첫 LED의 DIN에, LED의 5V와 GND를 전원에 연결하고 GND는 Pico와 함께 묶습니다. 데이터선에 330Ω 정도의 저항을 넣으면 안전합니다.</li>
+        <li>Chrome 또는 Edge에서 Pico 연결을 누르고 목록의 Pico를 고릅니다.</li>
+      </ol>
+      <p class="switch-note">이 예제는 GP0을 LED 출력으로 씁니다. 컨트롤러용 Pico 펌웨어는 GP0을 Teensy와의 UART로 쓰므로, 예제는 별도의 Pico 2에서 시험하세요. LED를 5V로 구동할 때 3.3V 데이터 신호가 불안정하면 레벨 시프터를 쓰세요.</p>
+    </section>
+  </div>
+</main>
+</body>
+</html>
