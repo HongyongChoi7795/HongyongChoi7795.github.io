@@ -98,3 +98,11 @@ section{margin-top:32px}
 .row,footer{gap:8px;flex-wrap:wrap}
 .booking{padding:18px}
 }
+
+@media(max-width:980px){
+ header{flex-wrap:wrap;gap:12px}
+ nav{order:3;width:100%;justify-content:space-between;gap:8px;font-size:14px;white-space:nowrap}
+}
+@media(max-width:480px){
+ nav{overflow-x:auto;padding:6px 0 10px;font-size:13px;gap:16px}
+}
