@@ -106,3 +106,19 @@ section{margin-top:32px}
 @media(max-width:480px){
  nav{overflow-x:auto;padding:6px 0 10px;font-size:13px;gap:16px}
 }
+
+#program h3 a:hover,.roadmap .jump a:hover{text-decoration:underline}
+.roadmap .jump{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:24px}
+.roadmap .jump a{border:1px solid #ccd6e1;border-radius:24px;padding:9px 16px;font-weight:600;font-size:14px}
+.roadmap article{display:grid;grid-template-columns:30% 1fr;gap:32px;padding:36px 0;scroll-margin-top:16px}
+.roadmap article:first-child{border-top:1px solid #dee5ed}
+.roadmap h2{margin-top:8px}
+.roadmap ul{padding-left:20px}
+.roadmap li+li{margin-top:7px}
+.roadmap .note strong{margin-right:8px}
+.roadmap .more{display:inline-block;margin-top:16px;color:#26527c;font-weight:600}
+@media(max-width:760px){
+ .roadmap article{grid-template-columns:1fr;gap:8px;padding:24px 0}
+ .roadmap .jump a{font-size:12px;padding:7px 9px}
+ .roadmap .jump{gap:5px}
+}

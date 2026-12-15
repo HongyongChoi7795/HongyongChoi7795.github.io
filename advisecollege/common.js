@@ -2,7 +2,7 @@
   const brand = 'Advise College';
   const consultation = 'consult.html';
   const menu = [
-    ['./#program', '입시 로드맵'],
+    ['roadmap.html', '입시 로드맵'],
     ['library.html', '공지사항'],
     ['columns.html', '입시 칼럼'],
     ['guide.html', '입시 가이드'],
@@ -17,18 +17,10 @@
     </nav>
     <a class="cta" href="${consultation}">1:1 상담 문의 →</a>`;
 
-  function markCurrentPage() {
-    const page = location.pathname.split('/').pop() || 'index.html';
-    header.querySelectorAll('nav a, .cta').forEach(link => {
-      const url = link.getAttribute('href');
-      const active = url === page ||
-        (url === './#program' && page === 'index.html' && location.hash === '#program');
-      if (active) link.setAttribute('aria-current', 'page');
-      else link.removeAttribute('aria-current');
-    });
-  }
-  markCurrentPage();
-  window.addEventListener('hashchange', markCurrentPage);
+  const page = location.pathname.split('/').pop() || 'index.html';
+  header.querySelectorAll('nav a, .cta').forEach(link => {
+    if (link.getAttribute('href') === page) link.setAttribute('aria-current', 'page');
+  });
 
   document.querySelectorAll('.labels').forEach(row => {
     row.innerHTML = '<span>분류</span><span>제목</span><span>요약</span><span>작성일</span>';
