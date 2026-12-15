@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Advise College | 1:1 방문 상담</title>
+<link rel="stylesheet" href="style.css">
+<header><a class="brand" href="./">Advise College</a>
+<nav><a href="./#program">입시 로드맵</a><a href="library.html#sat">SAT 학습법</a><a href="library.html">공지·입시 칼럼</a></nav>
+<a class="cta" href="consult.html">1:1 상담 문의 →</a></header>
+<main>
+<section class="intro"><small>ADVISE COLLEGE CONSULTATION</small>
+<h1>1:1 오피스 방문 상담 신청</h1><p>학생의 관심 분야와 학업 계획을 바탕으로 지원 전략을 함께 설계합니다.</p></section>
+<section class="split"><div><h2>방문 상담은 이렇게 진행됩니다</h2>
+<div class="step"><b>01</b><div><strong>방문 일정 조율</strong><p>희망 일시를 작성하면 담당자가 가능한 시간을 안내합니다.</p></div></div>
+<div class="step"><b>02</b><div><strong>사전 준비</strong><p>관심 전공과 활동, 지원 과정에서 궁금한 점을 정리합니다.</p></div></div>
+<div class="step"><b>03</b><div><strong>1:1 대면 상담</strong><p>학생에게 맞는 대학 목록과 단계별 준비 계획을 논의합니다.</p></div></div>
+<div class="note"><strong>방문 전 안내</strong><br>방문 상담은 사전 예약제로 진행됩니다. 현재는 테스트 페이지로 실제 예약은 받지 않습니다.</div></div>
+<form autocomplete="off"><h3>방문 상담 신청서 작성</h3><p>예시 정보만 입력하세요. 입력한 내용은 저장하거나 전송하지 않습니다.</p>
+<div class="pair"><label>이름<input required placeholder="예시 학생" maxlength="30"></label><label>휴대폰 번호<input type="tel" required placeholder="010-0000-0000" pattern="[0-9\-]{9,15}"></label></div>
+<fieldset><legend>현재 학년</legend><div class="grades"><label><input type="radio" name="grade" required value="9학년"><span>9학년</span></label><label><input type="radio" name="grade" required value="10학년"><span>10학년</span></label><label><input type="radio" name="grade" required value="11학년"><span>11학년</span></label><label><input type="radio" name="grade" required value="12학년"><span>12학년</span></label><label><input type="radio" name="grade" required value="기타"><span>기타</span></label></div></fieldset>
+<label>희망 방문 일시 (선택)<input placeholder="예시) 토요일 오후 2시"></label>
+<label>주요 활동 및 상담 희망 내용 (선택)<textarea rows="4" maxlength="800" placeholder="관심 전공이나 궁금한 점을 적어 보세요."></textarea></label>
+<button>신청 내용 미리보기 →</button>
+<div class="note" hidden role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+</form></section>
+<script>
+const form=document.querySelector('form'),preview=form.querySelector('[role=status]');
+form.oninput=()=>preview.hidden=true;
+form.onsubmit=event=>{
+ event.preventDefault();
+ const [student,phone,date,topic]=form.querySelectorAll('input:not([type=radio]),textarea');
+ preview.textContent=['미리보기 · 실제 예약되지 않았습니다.',student.value+' · '+form.elements.grade.value,phone.value,date.value||'일정 미정',topic.value].join('\n');
+ preview.hidden=false;
+ preview.scrollIntoView({block:'nearest'});
+};
+</script></main><footer><a href="./">Advise College · 2027</a>테스트 사이트 · 모든 게시글은 예시입니다.</footer></html>
