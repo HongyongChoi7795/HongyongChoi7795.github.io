@@ -27,13 +27,19 @@ document.querySelectorAll('.tabs button').forEach(button => {
 });
 function reveal() {
   const id = location.hash.slice(1);
-  if (location.pathname.endsWith('/library.html') && /^sat(-[0-9]+)?$/.test(id)) {
-    location.replace('sat.html' + location.hash);
-    return;
+  if (location.pathname.endsWith('/library.html')) {
+    let target;
+    if (id === 'news-1') target = 'columns.html';
+    if (id === 'news-2' || /^guide(-[0-9]+)?$/.test(id)) target = 'guide.html';
+    if (/^sat(-[0-9]+)?$/.test(id)) target = 'sat.html';
+    if (target) {
+      location.replace(target + location.hash);
+      return;
+    }
   }
   const post = document.getElementById(id);
   if (post?.matches('details')) {
-    post.closest('section').querySelector('button').click();
+    post.closest('section').querySelector('.tabs button')?.click();
     openPost(post);
     post.scrollIntoView({block:'center'});
   }
