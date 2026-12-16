@@ -139,3 +139,14 @@ header .brand:before{content:"";background:linear-gradient(90deg,#132b44 48%,tra
 .player .play:focus-visible{outline:3px solid #efc490;outline-offset:-5px}
 .lesson .row{margin-top:10px;font-size:13px;color:#465e76}
 .lesson a{text-decoration:underline;text-underline-offset:3px}
+
+.transport:not([hidden]){display:flex;align-items:center;gap:10px;background:#102945;color:white;padding:6px 10px;border-radius:0 0 10px 10px}
+.player:has(iframe):has(+ .transport:not([hidden])){border-radius:10px 10px 0 0}
+.transport button{padding:6px;min-width:38px;min-height:36px;font-size:14px}
+.transport input{flex:1;min-width:0;accent-color:#efc490;cursor:pointer;margin:0;height:32px}
+.transport .clock{white-space:nowrap;font:13px system-ui;font-variant-numeric:tabular-nums}
+.transport .cc{box-shadow:inset 0 0 0 1px #98abbe}
+.transport .cc[aria-pressed=true]{background:#efc490;color:#102945}
+.transport :focus-visible{outline:2px solid white}
+.feedback:not(:empty){margin-top:8px;font-size:13px}
+@media(max-width:480px){.transport:not([hidden]){gap:5px;padding-inline:4px}.transport .clock{font-size:11px}}
