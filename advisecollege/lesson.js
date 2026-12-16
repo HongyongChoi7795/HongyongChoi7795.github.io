@@ -42,7 +42,7 @@
     if (!dragging) seek.value = video.getCurrentTime() || 0;
     clock.textContent = format(+seek.value) + ' / ' + format(duration);
     seek.setAttribute('aria-valuetext', clock.textContent);
-    cc.setAttribute('aria-pressed', video.getOptions().includes('captions'));
+    cc.setAttribute('aria-pressed', !!video.getOption('captions', 'track')?.languageCode);
   }
 
   toggle.onclick = () => {
@@ -103,17 +103,19 @@
       }});
     }).catch(fallback);
   }
+  let savedTrack = {languageCode: 'en'};
   cc.onclick = () => {
-    const active = video.getOptions().includes('captions');
-    const method = active ? 'unloadModule' : 'loadModule';
-    if (typeof video[method] !== 'function') return start(true);
+    const track = video.getOption('captions', 'track');
+    if (track?.languageCode) savedTrack = track;
+    video.setOption('captions', 'track', track?.languageCode ? {} : savedTrack);
+    feedback.textContent = '';
     const current = video;
-    video[method]('captions');
-    cc.disabled = true;
     setTimeout(() => {
-      cc.disabled = false;
-      if (current === video && video.getOptions().includes('captions') === active) start(true);
-    }, 1800);
+      if (video !== current) return;
+      if (!!video.getOption('captions', 'track')?.languageCode === !!track?.languageCode) {
+        feedback.textContent = '자막을 전환할 수 없다면 YouTube에서 보기로 열어 주세요.';
+      }
+    }, 1500);
   };
   play.onclick = () => start();
   post.addEventListener('toggle', () => { if (!post.open) reset(); });
