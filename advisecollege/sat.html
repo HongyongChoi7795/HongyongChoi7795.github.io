@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Advise College | SAT 학습법</title>
-<link rel="stylesheet" href="style.css?v=video1">
+<link rel="stylesheet" href="style.css?v=video2">
 <header></header>
 <main><section id="sat"><h2>SAT Manual 학습 가이드 <small>4</small></h2><div class="tabs"><button aria-pressed="true">전체</button><button aria-pressed="false">영상</button><button aria-pressed="false">Reading</button><button aria-pressed="false">Writing</button><button aria-pressed="false">Math</button></div><div class="labels"></div>
 <details name="posts" id="sat-3" data-tag="영상">
@@ -12,7 +12,8 @@
 <div class="lesson">
   <div class="player">
     <button type="button" class="play" aria-label="Testing 영상 재생">
-      <span aria-hidden="true">▶</span>영상 재생
+      <img loading="lazy" alt="" src="https://i.ytimg.com/vi/-4W3LMMTg28/maxresdefault.jpg">
+      <span aria-hidden="true"></span>
     </button>
   </div>
   <div class="row"><span>Testing · BluDragon</span>
@@ -33,6 +34,14 @@
   const post = document.getElementById('sat-3');
   const player = post.querySelector('.player');
   const play = player.querySelector('button');
+  const thumbnail = play.querySelector('img');
+  thumbnail.onerror = () => {
+    if (thumbnail.src.endsWith('/maxresdefault.jpg')) {
+      thumbnail.src = thumbnail.src.replace('maxresdefault.jpg', 'mqdefault.jpg');
+    } else {
+      thumbnail.hidden = true;
+    }
+  };
   play.onclick = () => {
     const frame = document.createElement('iframe');
     frame.title = 'Testing · BluDragon';
