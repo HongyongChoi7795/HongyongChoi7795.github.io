@@ -127,3 +127,13 @@ header .brand{white-space:nowrap;font:800 24px/1.2 system-ui;letter-spacing:-1.4
 .brand small{display:block;font:10px/1.4 Georgia;letter-spacing:2.4px;margin-top:3px;color:inherit}
 header .brand:before{content:"";background:linear-gradient(90deg,#132b44 48%,transparent 48% 52%,#a63f2b 52%);clip-path:polygon(0 10%,50% 30%,100% 10%,100% 80%,50% 100%,0 80%)}
 @media(max-width:520px){header .brand{font-size:19px;gap:6px}.brand small{font-size:8px;letter-spacing:1.8px}header .brand:before{width:25px;height:30px}}
+
+.lesson{max-width:780px;margin:20px auto 0}
+.player{aspect-ratio:16/9;background:#102945;border-radius:10px;overflow:hidden}
+.player iframe,.player .play{display:block;width:100%;height:100%;border:0}
+.player .play{background:linear-gradient(125deg,#193d5f,#0c2037);color:white}
+.play span{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;margin:0 auto 12px;background:white;color:#102945;font-size:21px;padding-left:4px}
+.play:hover span{background:#efc490}
+.player .play:focus-visible{outline:3px solid #efc490;outline-offset:-5px}
+.lesson .row{margin-top:10px;font-size:13px;color:#465e76}
+.lesson a{text-decoration:underline;text-underline-offset:3px}
