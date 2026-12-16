@@ -1,5 +1,5 @@
 (() => {
-  const brand = 'Advise College';
+  const brand = '미주대학닷컴';
   const consultation = 'consult.html';
   const menu = [
     ['roadmap.html', '입시 로드맵'],
@@ -11,7 +11,7 @@
 
   const header = document.querySelector('header');
   header.innerHTML = `
-    <a class="brand" href="./">${brand}</a>
+    <a class="brand" href="./"><span>${brand}<small>ADVISE COLLEGE</small></span></a>
     <nav aria-label="주 메뉴">
       ${menu.map(([url, label]) => `<a href="${url}">${label}</a>`).join('')}
     </nav>

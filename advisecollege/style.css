@@ -122,3 +122,8 @@ section{margin-top:32px}
  .roadmap .jump a{font-size:12px;padding:7px 9px}
  .roadmap .jump{gap:5px}
 }
+
+header .brand{white-space:nowrap;font:800 24px/1.2 system-ui;letter-spacing:-1.4px}
+.brand small{display:block;font:10px/1.4 Georgia;letter-spacing:2.4px;margin-top:3px;color:inherit}
+header .brand:before{content:"";background:linear-gradient(90deg,#132b44 48%,transparent 48% 52%,#a63f2b 52%);clip-path:polygon(0 10%,50% 30%,100% 10%,100% 80%,50% 100%,0 80%)}
+@media(max-width:520px){header .brand{font-size:19px;gap:6px}.brand small{font-size:8px;letter-spacing:1.8px}header .brand:before{width:25px;height:30px}}
