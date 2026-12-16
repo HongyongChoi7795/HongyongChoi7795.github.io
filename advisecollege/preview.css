@@ -7,8 +7,10 @@ header{border-bottom:2px solid var(--ink)}
 header .cta{color:inherit;background:transparent;border:1px solid;border-radius:3px}
 main{width:min(90%,1120px);margin:32px auto;display:grid;grid-template-columns:repeat(6,1fr);gap:28px;grid-template-areas:"f f f f n n" "f f f f r r" "c c g g s s"}
 .feature{grid-area:f;display:block}
-.art{background:url(campus.svg) center/cover;aspect-ratio:2.5}
-.caption{padding-top:20px}
+[data-view=a] .feature{display:flex;align-items:center;background:#f7f3ec;padding:clamp(24px,4vw,56px);border-top:4px solid var(--accent)}
+[data-view=a] .caption h1{font-size:clamp(30px,4vw,52px);max-width:9em;margin:22px 0 16px;text-wrap:balance}
+[data-view=a] .caption span{display:inline-block;margin-top:32px;color:var(--accent);border-bottom:1px solid}
+[data-view=a] .path{background:transparent;border-top:1px solid var(--line);padding:18px 0 0}
 .caption b{font-size:13px;background:var(--accent);color:white;padding:4px 10px}
 .caption span{display:none}
 .caption h1{margin:14px 0 6px;font-size:clamp(25px,3vw,36px)}
@@ -32,41 +34,36 @@ main a:hover,header a:hover{color:var(--accent)}
 body:is([data-view=a],[data-view=c]) :is(h1,h2,.brand){font-family:Georgia,"Noto Serif KR","Batang",serif}
 [data-view=b]{--accent:#006b76;--soft:#e1f3f1;--line:#dfe7eb;background:#f1f5f8}
 [data-view=b] header{background:white;border-bottom:1px solid var(--line)}
-[data-view=b] main{grid-template-areas:"r r r r r r" "c c g g s s" "n n n f f f";gap:18px}
+[data-view=b] main{grid-template-areas:"n n n f f f" "c c g g s s";gap:18px}
 [data-view=b] main>*{padding:22px;background:white;border:1px solid var(--line);border-radius:14px}
-[data-view=b] .path{background:#123749;color:white}
-[data-view=b] .path :is(span,b,a:hover){color:#85e2d7}
-[data-view=b] .path div{display:flex;justify-content:space-between;gap:14px}
-[data-view=b] .path div a{flex:1;border-top:1px solid #ffffff50;padding-top:16px}
-[data-view=b] .feature{display:flex;align-items:center;gap:20px}
-[data-view=b] .art{width:32%;aspect-ratio:1;background-position:74%;border-radius:8px}
+[data-view=b] .path{display:none}
+[data-view=b] .feature{display:flex;align-items:center;background:#123749;color:white}
+[data-view=b] .caption b{background:transparent;color:#95e6d6;padding:0}
+[data-view=b] .caption p{color:#e2f1ef}
+[data-view=b] .caption span{display:inline-block;color:#95e6d6;margin-top:12px}
 [data-view=b] .caption{padding:0;flex:1}
 [data-view=b] h1{font-size:21px}
 [data-view=b] h2{font-size:20px}
 [data-view=b] main section>a:last-child{border:0}
 [data-view=c]{--ink:#113b39;--accent:#9b492b;--soft:#eeeadd;background:#faf9f3}
 [data-view=c] main{grid-template-areas:"f f f f f f" "c c n n r r" "g g g s s s"}
-[data-view=c] .feature{display:flex;flex-direction:row-reverse;background:#103c3b;color:white;align-items:center}
-[data-view=c] .art{width:44%;align-self:stretch;background:url(dome.svg) center bottom/contain no-repeat}
-[data-view=c] .caption{width:56%;padding:5%}
+[data-view=c] .feature{background:#103c3b;color:white;text-align:center}
+[data-view=c] .caption{padding:4%}
 [data-view=c] .caption b{background:none;padding:0;color:#efc490}
 [data-view=c] .caption p{color:#ebeee7}
-[data-view=c] h1{font-size:clamp(30px,4vw,52px);max-width:9em}
+[data-view=c] h1{font-size:clamp(28px,4vw,48px);text-wrap:balance;margin:16px 0}
 [data-view=c] .caption span{display:inline-block;margin-top:28px;border-bottom:1px solid}
 @media(max-width:900px){
  body[data-view] main{grid-template-columns:1fr 1fr;grid-template-areas:"f f" "n r" "c c" "g s";gap:24px}
- body[data-view=b] main{grid-template-areas:"r r" "g s" "n c" "f f"}
+ body[data-view=b] main{grid-template-areas:"n f" "g s" "c c"}
 }
 @media(max-width:640px){
  .picker button{padding:7px 8px;font-size:12px}
  body[data-view] main{grid-template-columns:100%;grid-template-areas:"f" "n" "r" "c" "g" "s";margin-top:20px}
- body[data-view=b] main{grid-template-areas:"r" "n" "g" "s" "c" "f";gap:12px}
- body[data-view=b] .path div{display:block}
- body[data-view=b] .path div a{padding:10px 0}
+ body[data-view=b] main{grid-template-areas:"n" "g" "s" "c" "f";gap:12px}
  body[data-view=c] main{grid-template-areas:"f" "c" "g" "s" "n" "r"}
  [data-view=c] .feature{display:block}
  [data-view=c] .caption{width:100%;padding:24px}
- [data-view=c] .art{width:100%;aspect-ratio:2.2}
  main h2{font-size:21px}
  .caption h1{font-size:24px}
 }
