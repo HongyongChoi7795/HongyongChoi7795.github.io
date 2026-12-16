@@ -150,3 +150,9 @@ header .brand:before{content:"";background:linear-gradient(90deg,#132b44 48%,tra
 .transport :focus-visible{outline:2px solid white}
 .feedback:not(:empty){margin-top:8px;font-size:13px}
 @media(max-width:480px){.transport:not([hidden]){gap:5px;padding-inline:4px}.transport .clock{font-size:11px}}
+.local-media video:not([hidden]){width:100%;height:100%;display:block;background:black;cursor:pointer}
+.local-media .player:has(video:not([hidden])){border-radius:10px 10px 0 0}
+.local-media .play[hidden]{display:none}
+.local-media .translation{padding:10px 12px;min-height:3em;background:#091c31;color:white;text-align:center}
+.local-media .cc{white-space:nowrap;font-size:13px}
+@media(max-width:520px){.local-media .translation{min-height:5em;font-size:14px}}
