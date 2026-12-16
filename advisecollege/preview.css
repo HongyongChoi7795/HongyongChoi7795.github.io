@@ -67,3 +67,46 @@ body:is([data-view=a],[data-view=c]) :is(h1,h2,.brand){font-family:Georgia,"Noto
  main h2{font-size:21px}
  .caption h1{font-size:24px}
 }
+
+/* D — compact, category-filtered boards */
+body:not([data-view=d]) main>.boards,
+body[data-view=d] main>:not(.boards){display:none}
+body[data-view=d]{--ink:#10243e;--accent:#244e7e;--line:#e3e8ee;color:#101e33}
+[data-view=d] header{border-bottom:1px solid var(--line);padding-block:16px}
+[data-view=d] header .cta{border-color:#cbd4df;border-radius:6px;padding:9px 15px}
+body[data-view=d] main{display:block;margin-block:30px}
+.board{margin-bottom:30px}
+.board .row h2{font-size:20px;margin:0;display:flex;align-items:center;gap:10px}
+.board small{background:#f4f6f9;border-radius:12px;color:#516177;font:500 13px system-ui;padding:2px 8px;letter-spacing:0}
+.board .row a{font-size:13px;color:#40536d}
+.filters{display:flex;flex-wrap:wrap;gap:7px;margin:13px 0}
+.filters button{border:1px solid #dfe5ec;background:white;color:#23364d;border-radius:30px;font-size:13px;padding:6px 13px;font-weight:500}
+.filters button:hover{background:#edf3fa}
+.filters [aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.board .labels,.board .entry{display:grid;grid-template-columns:135px 1.12fr 1fr 96px;gap:12px;align-items:center;padding:9px 14px;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.board .labels{border-top:1px solid var(--line);background:#f6f8fa;color:#344865;font-weight:600}
+.board .entry[hidden]{display:none}
+.board .entry:hover{background:#f6f9fc}
+.entry strong{font-size:14px;font-weight:550}
+.entry span{justify-self:start;background:#f3f5f8;color:#253d5b;border-radius:20px;padding:2px 9px;font-size:12px}
+.board .entry em,.board .entry time{font:400 13px/1.5 system-ui;color:#546377;margin:0}
+.board .entry time,.board .labels span:last-child{text-align:right}
+.boards .banner{padding:20px 24px;margin:0}
+[data-view=d] footer{margin-top:24px}
+@media(max-width:800px){
+ .board .labels,.board .entry{grid-template-columns:108px 1fr 84px;gap:6px;padding:10px 6px}
+ .board .labels span:nth-child(3),.board .entry em{display:none}
+}
+@media(max-width:560px){
+ .picker{gap:1px}
+ .picker button{font-size:clamp(10px,3vw,13px);padding:8px 5px;white-space:nowrap}
+ .board .labels{display:none}
+ .board .entry{grid-template-columns:1fr auto}
+ .board .entry strong{grid-column:1/-1;grid-row:2}
+ .board .entry time{grid-column:2;grid-row:1}
+ .board .row{gap:4px}
+ .board .row h2{font-size:17px;gap:4px}
+ .board .row a{font-size:12px}
+ .filters button{padding:6px 10px;font-size:12px}
+ .boards .banner{padding:16px}
+}

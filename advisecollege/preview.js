@@ -31,3 +31,16 @@
   choose(Math.max(0, options.findIndex(item => item.dataset.choice === selected)));
   if (url.hash === '#program') document.querySelector('#program').scrollIntoView();
 })();
+
+document.querySelectorAll('.board').forEach(board => {
+  const buttons = board.querySelectorAll('.filters button');
+  const entries = board.querySelectorAll('.entry');
+  buttons.forEach((button, index) => {
+    button.onclick = () => {
+      buttons.forEach(item => item.setAttribute('aria-pressed', item === button));
+      entries.forEach((entry, position) => {
+        entry.hidden = index === 0 ? position >= 3 : entry.dataset.category !== button.textContent;
+      });
+    };
+  });
+});
